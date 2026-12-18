@@ -156,6 +156,7 @@
           limits: { necessary: 15000, committed: 30000, comfortable: 10000, luxury: 5000 },
           settings: { notif: false },
           transactions: [], // ← ALL records, ever, from day one
+          events: [],       // v7.2: special-event spends, kept apart from transactions
           pushToken: null,
         };
       },

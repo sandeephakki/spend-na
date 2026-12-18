@@ -12,7 +12,7 @@
 
 1. IDENTITY
   APP:            Spend-na
-  VERSION:        v6.19
+  VERSION:        v7.2
   FILE:           index.html — companion files now organized into css/styles.css,
                   js/app.js, js/env-config.js,
                   js/core/{state,app-init}.js,
@@ -21,7 +21,9 @@
                   js/bal/common/{formatters,merchant-matching,duplicate-detection}.js,
                   js/bal/ai-insights/{forecast,insight-generation,budget-suggestions,
                   digest-and-alerts,parsing}.js,
-                  js/ui/common/{render,swipe-actions}.js; sw.js,
+                  js/ui/common/{render,swipe-actions}.js,
+                  js/bal/events/events.js (v7.2, loads before app.js),
+                  js/ui/events/events.js (v7.2, loads AFTER app.js, before app-init.js); sw.js,
                   manifest.json, .nojekyll stay at repo root (sw.js MUST stay
                   at root — its registration scope can only be as broad as
                   its own directory, moving it into js/ would silently limit
@@ -38,8 +40,8 @@
                   reference icon paths either, it only precaches './')
   HOST:           GitHub Pages — git push = deployed
   SCHEMA_VERSION: 2
-  SW_CACHE:       sn-v27
-  APP_VER (SW):   6.15 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
+  SW_CACHE:       sn-v30
+  APP_VER (SW):   6.18 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
   LS_KEY:         sn_v4
 
 ════════════════════════════════════════════════════════════════
@@ -85,6 +87,7 @@
     limits:         { necessary, committed, comfortable, luxury }
     settings:       { notif, focusMode }
     transactions:   Transaction[]
+    events:         Event[]   v7.2, optional — always read via _evList() (absent on older data)
 
   Transaction:
     id              string    t_{ts}_{rand4}
@@ -97,6 +100,17 @@
     bucket          string|null   necessary|committed|comfortable|luxury
     source          string|null   cash|upi|others_upi|hand_loan
     tags            string[]
+
+  Event (v7.2):  { id e_{ts}_{rand}, name, type 'personal'|'trip', budget number|0, created ISO,
+                   spends: Transaction[],
+                   optional: startDate/endDate 'YYYY-MM-DD', startOdo/endOdo (km)
+                   trip only: people:[{id,name,group 'a'|'b',weight}], groups:{a,b} labels, lastPaidBy }
+                 Trip spend adds: paidBy (person id), split ('all' | 'personal' | [personIds]).
+                 Share = amount x weight / sum(weights of participants). 'personal' = recorded, excluded
+                 from totals and split. Settlement is between the two groups (_evSplitCalc).  — spends use the EXACT Transaction shape.
+                 Lives in D.events, NEVER in D.transactions: that separation is what keeps
+                 event money out of summary(), limits, Insights, forecast, streak, History,
+                 Normalize and merchant matching with zero changes to any of them.
 
   SAFE READ PATTERNS:
     t.tags          → t.tags || []
@@ -616,6 +630,26 @@
   mm-tc         ios Safari composites rgba alpha against white — v5 block must override
   getDynamicTagList  always calls pruneOldTags first — never call _loadTagRegistry directly for UI
   migrateTagsToRegistry  checks registry._migrated flag — safe to call on every boot
+  events        v7.2: Event spends are stored in D.events[].spends, not D.transactions. Move in/out only
+                via _evMoveIn/_evMoveOut (js/bal/events/events.js). saveManual branches on S.addEvent
+                (set by r_add from S._addEventPre or the Add Spend event chips). aiSaveConfirmed (Smart
+                Add) does NOT support events yet — it always saves a regular spend.
+  events-backup v7.2: single-file JSON carries D.events as-is; ZIP backup writes/reads Spend-na/events.json;
+                Merge imports use _mergeEvents (by id, spends by id). Replace import takes the file's events.
+  events-fuel   v7.2: parent tag 'fuel' (case-insensitive; 'Fuel' is a PRESET_TAG) switches the fuel block on in
+                Add Spend, only when an Event chip is also selected. Fuel spend fields: litres, odo (km), full (bool);
+                litres fall back to the name ("27.13 Diesel"). Mileage = full-tank-to-full-tank legs, else
+                (end-start odometer)/litres marked 'approx'. Partial fills need an odometer to count inside a leg.
+  events-cat    v7.2: 'WHERE IT WENT' is tags-only: 'fuel' wins, else the tag used on the fewest spends of the
+                event (so Travel loses to innova/hall). Tags match case-insensitively. Keyword guessing was removed.
+  events-smart  v7.2: the Event chips (+ trip payer/split + fuel block) sit above the Smart Add bar, outside
+                #aiManualForm, so manual save AND aiSaveConfirmed both go through APP._evPlace(txn).
+  events-ui     v7.2: global reset sets input{appearance:none}; checkboxes need .ev-chk input rule or they vanish.
+  events-trip   v7.2: event spends need no bucket (saveManual stores 'necessary' if none picked). _evMoveOut
+                strips paidBy/split so a moved-back spend is a plain Transaction. People in use by a spend
+                cannot be removed. Print uses window.print() + @media print in styles.css.
+  events-tag    v7.2: creating an event offers to move regular spends tagged #<event-slug> into it
+                (_evCandidates). Rows of 'WHERE IT WENT' use the first tag that is not the event's own tag.
   histSort      S.histSort default 'date' — guard with if(!S.histSort) in r_history(); setHistSort() method required
   histExpanded  S.histExpanded[mon] — current month auto-expanded, others collapsed; undefined = use default
   addSave       id="addSave" sticky bottom button inside aiManualForm — top-corner btn is hidden (pointer-events:none)
@@ -1417,6 +1451,12 @@
               <button class="ai-voice-ring" id="aiVoiceBtn" onclick="APP.aiVoiceToggle()" title="Voice input" aria-label="Voice input" aria-pressed="false">🎤</button>
 
             </div>
+            <div id="addEventSec" style="padding:0 16px;margin-top:10px;display:none">
+              <span class="add-lbl">EVENT <span style="font-size:9px;color:var(--mist);font-weight:500;letter-spacing:0;text-transform:none">optional · kept out of monthly reports</span></span>
+              <div id="addEventChips" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-top:8px"></div>
+              <div id="addTripOpts"></div>
+              <div id="addFuelOpts"></div>
+            </div>
             <div class="ai-status" id="aiStatus"></div>
 
             <!-- AI confirmation card (hidden until parsed) -->
@@ -1556,6 +1596,24 @@
             <div style="width:60px"></div>
           </div>
           <div class="scr-body scr-body--padded" id="normBody"></div>
+        </div>
+
+        <!-- EVENTS (v7.2) -->
+        <div class="scr" id="sEvents">
+          <div class="shdr">
+            <button class="shdr-back" onclick="APP.go('home')">← Back</button>
+            <div class="shdr-title">Events</div>
+            <button class="shdr-action" onclick="APP.evNew()">+ New</button>
+          </div>
+          <div class="scr-body scr-body--padded" id="evListBody"></div>
+        </div>
+        <div class="scr" id="sEvent">
+          <div class="shdr">
+            <button class="shdr-back" onclick="APP.go('events')">← Back</button>
+            <div class="shdr-title" id="evTitle">Event</div>
+            <button class="shdr-action" onclick="APP.evEdit(S.eventId)">Edit</button>
+          </div>
+          <div class="scr-body scr-body--padded" id="evBody"></div>
         </div>
 
         <!-- SOURCES -->
@@ -1698,10 +1756,12 @@
   <script src="js/bal/ai-insights/parsing.js"></script>
   <script src="js/ui/common/render.js"></script>
   <script src="js/ui/common/swipe-actions.js"></script>
+  <script src="js/bal/events/events.js"></script>
   <!-- v6.19-restructure batch 11 REVERTED — see PIB gotchas below for why.
        app.js + app-init.js are plain classic scripts again, same as every
        other extracted file, sharing one global scope with all of them. -->
   <script src="js/app.js"></script>
+  <script src="js/ui/events/events.js"></script>
   <script src="js/core/app-init.js"></script>
 
   <!-- sw.js registered from app.js; served as a real same-origin file (see NEW-001 in health report) -->

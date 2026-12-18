@@ -41,7 +41,7 @@
     // ── PRESET TAGS ───────────────────────────────────────────────
     const PRESET_TAGS = [
       'Food', 'Function', 'Travel', 'Medical',
-      'Education', 'Festival', 'Vehicle', 'Gift'
+      'Education', 'Festival', 'Vehicle', 'Gift', 'Fuel' // v7.2: 'Fuel' is the parent tag that enables the fuel block on event spends
     ];
 
     // ── TAG REGISTRY — dynamic tag persistence ────────────────────────
@@ -426,7 +426,7 @@
         // Service worker — served as a real same-origin /sw.js file.
         // data: and blob: URIs are opaque-origin and fail SW registration per spec
         // on modern Chrome/Firefox — NEW-001 fix. APP_VER bumped to 5.4 — NEW-002 fix.
-        const APP_VER = '6.15';
+        const APP_VER = '6.18';
         if ('serviceWorker' in navigator) {
           try {
             // v5.8: was a hardcoded absolute '/sw.js' — broke under a GitHub Pages
@@ -1014,6 +1014,8 @@
             const safe = monthStr.replace(' ', '_');
             txnFolder.file(`txn_${safe}.json`, JSON.stringify({ app: 'Spend-na', schemaVersion: SCHEMA_VERSION, type: 'monthly-shard', month: monthStr, exportedAt: now, totalRecords: txns.length, total: txns.reduce((s, t) => s + (t.amount || 0), 0), transactions: txns }, null, 2));
           });
+          // events.json — v7.2 (events live outside transactions/)
+          if ((D.events || []).length) root.file('events.json', JSON.stringify({ app: 'Spend-na', schemaVersion: SCHEMA_VERSION, exportedAt: now, events: D.events }, null, 2));
           // sources/ — monthly source entries
           const sd = SRC_DB.load();
           if (sd.sources && sd.sources.length > 0) {
@@ -1092,6 +1094,10 @@
           const lf = zip.file('Spend-na/limits.json');
           if (lf) { try { limitsData = JSON.parse(await lf.async('string')); } catch {} }
 
+          let allEvents = [];
+          const ef = zip.file('Spend-na/events.json');
+          if (ef) { try { const ed = JSON.parse(await ef.async('string')); if (Array.isArray(ed.events)) allEvents = ed.events; } catch {} }
+
           // Read all transaction shards
           const allTxns = [];
           const txnFiles = Object.keys(zip.files).filter(n =>
@@ -1129,6 +1135,7 @@
             settings:     profileData.settings     || {},
             limits:       limitsData.limits        || {},
             transactions: allTxns,
+            events:       allEvents,
             pushToken:    profileData.pushToken    || null,
           });
 
@@ -1156,6 +1163,7 @@
                 const map = new Map();
                 [...(D.transactions || []), ...allTxns].forEach(t => { if (!map.has(t.id)) map.set(t.id, t); });
                 D.transactions = Array.from(map.values()).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+                D.events = _mergeEvents(D.events, allEvents);
                 if (allSources.length) {
                   const sd = SRC_DB.load();
                   const srcMap = new Map();
@@ -1283,7 +1291,7 @@
         const topbar = document.getElementById('topbar'), tabbar = document.getElementById('tabBar');
         topbar.style.display = tab === 'home' ? 'block' : 'none';
         tabbar.style.display = ['home', 'insights', 'month', 'history', 'sources', 'add'].includes(tab) ? 'flex' : 'none';
-        const map = { home: 'sHome', insights: 'sInsights', month: 'sMonth', history: 'sHist', add: 'sAdd', limits: 'sLimits', settings: 'sSettings', slice: 'sSlice', sources: 'sSources', normalize: 'sNormalize' };
+        const map = { home: 'sHome', insights: 'sInsights', month: 'sMonth', history: 'sHist', add: 'sAdd', limits: 'sLimits', settings: 'sSettings', slice: 'sSlice', sources: 'sSources', normalize: 'sNormalize', events: 'sEvents', event: 'sEvent' };
         document.querySelectorAll('.scr').forEach(s => s.classList.remove('on'));
         const el = document.getElementById(map[tab]); if (el) el.classList.add('on');
         document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.t === tab));
@@ -1383,6 +1391,7 @@
       </div>
       <div class="sec-row" style="margin-top:4px"><span class="sec-lbl">MY DATA</span><button class="sec-lnk" onclick="APP.go('history')">All history ›</button></div>
       ${srcIndicatorHTML}
+      ${typeof _eventsHomeLine === 'function' ? _eventsHomeLine() : ''}
       <div class="foot"><div class="foot-t">🔒 All data stays only on your device</div><a href="http://www.hakki.in" target="_blank" class="foot-lk">© Sandeep Hakki · hakki.in · 2026</a></div>
     `;
       },
@@ -1407,6 +1416,7 @@
               const map = new Map();
               [...D.transactions, ...data.transactions].forEach(t => { if (!map.has(t.id)) map.set(t.id, t); });
               D.transactions = Array.from(map.values()).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+              D.events = _mergeEvents(D.events, data.events);
               DB.save(D); this.cm(); this.r_home();
               toast(`${D.transactions.length} total records after merge ✓`);
             }
@@ -2684,6 +2694,8 @@
       },
       r_add() {
         S.addSrc = null; S.addBkt = null;
+        S.addPaidBy = null; S.addSplit = 'all';
+        S.addEvent = S._addEventPre || null; S._addEventPre = null; // v7.2: event preselected from event screen
         _addTags = []; // reset tag session on every Add Spend open (U-007, U-008)
         const ai = document.getElementById('addAmt'); if (ai) ai.value = '';
         const di = document.getElementById('addDesc'); if (di) di.value = '';
@@ -2709,6 +2721,7 @@
         ).join('');
         this.valAdd();
         this.renderAddTagChips(); // render preset tag chips after bktGrid
+        if (this.renderAddEventChips) this.renderAddEventChips();
       },
       selSrc(k) { S.addSrc = k; document.querySelectorAll('.src').forEach(el => { const on = el.dataset.s === k; el.style.borderColor = on ? 'var(--teal)' : 'var(--fog)'; el.style.borderWidth = on ? '2px' : '1.5px'; el.style.background = on ? 'var(--tealL)' : 'var(--card)'; el.querySelector('div').style.color = on ? 'var(--tealD)' : 'var(--slate)'; el.querySelectorAll('div')[1].style.color = on ? 'var(--tealD)' : 'var(--slate)'; }); this.valAdd(); },
       selBkt(k) {
@@ -2732,7 +2745,7 @@
         const amtEl = document.getElementById('addAmt');
         const amt = parseINR(amtEl?.value || '0');
         const desc = (document.getElementById('addDesc')?.value || '').trim();
-        const ok = amt > 0 && amt <= MAX_AMT && S.addSrc && S.addBkt;
+        const ok = amt > 0 && amt <= MAX_AMT && S.addSrc && (S.addBkt || S.addEvent);
         const btn = document.getElementById('addSave'); if (btn) { btn.disabled = !ok; btn.style.opacity = ok ? '1' : '.3'; }
         // Real-time validation feedback
         const amtHero = amtEl?.closest('.amt-hero');
@@ -2768,20 +2781,23 @@
         if (!amt || amt <= 0) { toast('Please enter an amount'); return; }
         if (amt > MAX_AMT) { toast('Amount too large'); return; }
         if (!S.addSrc) { toast('Please select a payment method'); return; }
-        if (!S.addBkt) { toast('Please select a bucket'); return; }
+        if (!S.addBkt && !S.addEvent) { toast('Please select a bucket'); return; } // v7.2: event spends need no bucket
         const btn = document.getElementById('addSave');
         if (btn) { btn.disabled = true; btn.style.opacity = '.5'; }
         S.saveBusy = true;
         try {
           const now = new Date();
           const picked = _parseISODate(document.getElementById('addDate')?.value);
-          D.transactions = [{ id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, timestamp: now.toISOString(), date: picked.date, time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), month: picked.month, merchant: desc || 'Manual Entry', amount: amt, bucket: S.addBkt, source: S.addSrc, tags: [..._addTags] }, ...(D.transactions || [])];
+          const _newTxn = { id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, timestamp: now.toISOString(), date: picked.date, time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), month: picked.month, merchant: desc || 'Manual Entry', amount: amt, bucket: S.addBkt || 'necessary', source: S.addSrc, tags: [..._addTags] };
+          // v7.2: event spends live in D.events, never D.transactions
+          const _ev = this._evPlace(_newTxn); // trip payer/split + fuel fields + push into the event
+          if (!_ev) { D.transactions = [_newTxn, ...(D.transactions || [])]; }
           DB.save(D); this.markUnsaved();
           this.checkBackupReminder();
           _addTags = []; // clear after save — no stale tags on next open
           if (navigator.vibrate) navigator.vibrate(50);
-          toast(`₹${amt.toLocaleString('en-IN')} → ${BUCKETS[S.addBkt].l}`);
-          this.go('home');
+          toast(`₹${amt.toLocaleString('en-IN')} → ${_ev ? _ev.name : BUCKETS[S.addBkt].l}`);
+          this.go(_ev ? 'event' : 'home');
         } finally {
           setTimeout(() => { S.saveBusy = false; if (btn) { btn.disabled = false; btn.style.opacity = '1'; } }, 500);
         }
@@ -2863,6 +2879,7 @@
           <div class="act" onclick="APP.showAnnualWrap()" style="cursor:pointer"><div class="act-ic">🎉</div><div class="act-inf"><div class="act-t">See Annual Wrap 🎉</div><div class="act-s">Your year in rupees — beautiful summary</div></div><div class="act-ar">›</div></div>
           <div class="act" onclick="APP.openMigrationWizard('settings')" style="cursor:pointer"><div class="act-ic">📱</div><div class="act-inf"><div class="act-t">Transfer to new device</div><div class="act-s">Move your data to another phone</div></div><div class="act-ar">›</div></div>
           <div class="act" onclick="APP.shareBlank()" style="cursor:pointer"><div class="act-ic">🎁</div><div class="act-inf"><div class="act-t">Share app with a friend</div><div class="act-s">Send a blank copy — no personal data</div></div><div class="act-ar">›</div></div>
+          <div class="act" onclick="APP.go('events')" style="cursor:pointer"><div class="act-ic">🎉</div><div class="act-inf"><div class="act-t">Events</div><div class="act-s">Functions and trips, tracked apart from monthly reports</div></div><div class="act-ar">›</div></div>
           <div class="act" onclick="APP.go('normalize')" style="cursor:pointer"><div class="act-ic">🧹</div><div class="act-inf"><div class="act-t">Normalize records</div><div class="act-s">Find spends classified inconsistently and fix them</div></div><div class="act-ar">›</div></div>
           <div class="txt-eyebrow-mist">STORAGE</div>
           <div class="tgl-row"><div class="tgl-inf"><div class="tgl-lbl">Monthly file sharding</div><div class="tgl-sub">Keeps main file lean — past months saved separately</div></div><button class="tgl${FLAGS.get('data_sharding') ? ' on' : ''}" id="tgl-shard" onclick="FLAGS.set('data_sharding',!FLAGS.get('data_sharding'));this.classList.toggle('on');toast(FLAGS.get('data_sharding')?'Sharding on — months saved separately':'Sharding off')"><div class="tgl-k"></div></button></div>
@@ -3853,7 +3870,8 @@
           source: p.src,
           tags: [..._addTags]
         };
-        D.transactions = [txn, ...(D.transactions||[])];
+        const _aiEv = this._evPlace(txn); // v7.2: Smart Add honours the Event chips too
+        if (!_aiEv) D.transactions = [txn, ...(D.transactions||[])];
         // Remember last used source
         D.lastSrc = p.src;
         _invalidateMerchantIndex(); // MQ-03
@@ -3862,13 +3880,16 @@
         _addTags = [];
         if (navigator.vibrate) navigator.vibrate(50);
         // AI reaction toast
-        const reaction = (typeof getAIConfig==='function'&&getAIConfig().reactions===false) ? null : aiReaction(p.amt, p.desc, p.bkt, D.transactions.slice(1));
-        toast(reaction, 3000);
+        if (_aiEv) { toast(`₹${p.amt.toLocaleString('en-IN')} → ${_aiEv.name}`, 3000); }
+        else {
+          const reaction = (typeof getAIConfig==='function'&&getAIConfig().reactions===false) ? null : aiReaction(p.amt, p.desc, p.bkt, D.transactions.slice(1));
+          toast(reaction, 3000);
+        }
         // Reset smart add
         const inp = document.getElementById('aiAddInput');
         if (inp) inp.value = '';
         aiClear();
-        this.go('home');
+        this.go(_aiEv ? 'event' : 'home');
       };
 
       // ── aiEditField — tap Edit on confirmation card ──
@@ -4304,10 +4325,11 @@
       const amt = parseINR((amtEl && amtEl.value) || '0');
       const desc = (document.getElementById('addDesc') && document.getElementById('addDesc').value || '').trim();
       const bkt = S.addBkt;
+      const _toEvent = !!S.addEvent; // v7.2: event spends skip the regular-spend AI reaction
       // Call original save
       _origSaveManual();
       // Show AI reaction after a brief delay
-      if (amt > 0 && bkt) {
+      if (amt > 0 && bkt && !_toEvent) {
         setTimeout(() => {
           const reaction = (typeof getAIConfig==='function'&&getAIConfig().reactions===false) ? null : aiReaction(amt, desc, bkt, D.transactions || []);
           toast(reaction, 3000);

@@ -120,6 +120,10 @@ possible follow-up.
 
 ---
 
+## v7.2 — Events
+
+Special, non-repeating spends (a function, a trip) live in `D.events`, apart from `D.transactions`, so monthly reports stay untouched. See PIB gotchas `events*` in `index.html`.
+
 ## What's new in v5.5
 
 - Real `sw.js` service worker (data: URI registration was silently failing on
