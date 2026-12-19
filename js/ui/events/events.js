@@ -57,54 +57,63 @@
         const trip = _evIsTrip(ev);
         const tot = _evTotal(ev), spends = _evSorted(ev), bd = _evBreakdown(ev);
         const cands = _evCandidates(ev);
-        let budget = '';
+        const card = (title, body) => body ? `<div class="ins-card"><div class="ins-card-title">${title}</div>${body}</div>` : '';
+        const sharp = (label, text) => `<div class="ins-sharp"><div class="ins-sharp-label">◈ ${label}</div><div class="ins-sharp-text">${text}</div></div>`;
+        const counted = spends.filter(t => !_evIsPersonalSpend(t));
+        const biggest = counted.reduce((m, t) => Math.max(m, t.amount || 0), 0);
+        let budgetBar = '', tile2;
         if (ev.budget > 0) {
           const left = ev.budget - tot, pct = Math.min(Math.round((tot / ev.budget) * 100), 100);
-          budget = `<div class="ev-bar-track" style="margin-top:12px"><div class="ev-bar-fill${left < 0 ? ' over' : ''}" style="width:${pct}%"></div></div><div class="ev-sub">${left >= 0 ? fmtF(left) + ' left of ' + fmtF(ev.budget) : fmtF(-left) + ' over budget of ' + fmtF(ev.budget)}</div>`;
+          budgetBar = `<div class="ev-bar-track" style="margin-top:12px"><div class="ev-bar-fill${left < 0 ? ' over' : ''}" style="width:${pct}%"></div></div>`;
+          tile2 = `<div class="ins-stat"><div class="ins-stat-val" style="color:${left < 0 ? 'var(--err)' : 'var(--ink)'}">${fmtF(Math.abs(left))}</div><div class="ins-stat-lbl">${left >= 0 ? 'Budget left' : 'Over budget'}</div><div class="ins-stat-sub" style="color:var(--slate)">of ${fmtF(ev.budget)}</div></div>`;
+        } else {
+          tile2 = `<div class="ins-stat"><div class="ins-stat-val">${fmtF(biggest)}</div><div class="ins-stat-lbl">Largest spend</div><div class="ins-stat-sub" style="color:var(--slate)">${counted.length ? 'avg ' + fmtF(Math.round(tot / counted.length)) : 'none yet'}</div></div>`;
         }
         const candHtml = cands.length ? `<div class="ev-note"><div>${cands.length} regular spend${cands.length === 1 ? '' : 's'} tagged #${esc(_evSlug(ev.name))} (${fmtF(cands.reduce((s, t) => s + (t.amount || 0), 0))}) still count in monthly reports.</div><button class="ev-btn ev-btn-sm" onclick="APP.evMoveTagged('${esc(ev.id)}')">Move here</button></div>` : '';
         const rowSub = t => `${esc(t.date)} · ` + (trip ? `paid by ${esc(_evPayerName(ev, t))} · ${esc(_evSplitLabel(ev, t))}` : esc(_evSrcLabel(t.source))) + ((t.tags || []).length ? ' · ' + (t.tags || []).map(g => '#' + esc(g)).join(' ') : '');
         const list = spends.length ? spends.map(t =>
-          `<div class="ev-row${_evIsPersonalSpend(t) ? ' ev-personal' : ''}" onclick="APP.evSpendMenu('${esc(ev.id)}','${esc(t.id)}')"><div class="ev-row-l"><div class="ev-row-t">${esc(t.merchant)}</div><div class="ev-row-s">${rowSub(t)}</div></div><div class="ev-row-a">${fmtF(t.amount)}</div></div>`
+          `<div class="ev-row${_evIsPersonalSpend(t) ? ' ev-personal' : ''}" onclick="APP.evSpendMenu('${esc(ev.id)}','${esc(t.id)}')"><div class="ev-row-l"><div class="ev-row-t">${esc(t.merchant)}</div><div class="ev-row-s">${rowSub(t)}</div></div><div class="ev-row-a">${fmtF(t.amount)}</div><div class="ev-row-ed" aria-hidden="true">✎</div></div>`
         ).join('') : `<div class="ev-sub" style="padding:8px 0">No spends yet. Tap Add spend.</div>`;
-        const sec = (t, body) => body ? `<div class="sec-row" style="margin-top:18px"><span class="sec-lbl">${t}</span></div><div class="ins-card">${body}</div>` : '';
-        const where = tot > 0 ? sec('WHERE IT WENT', _evBars(bd.byTag, tot, k => k) + `<div class="ev-sub" style="margin-top:10px">Grouped by tag: fuel first, then the most specific tag on each spend.</div>`) : '';
-        const byDay = bd.byDay.length ? sec('BY DAY', _evBars(bd.byDay, tot, k => k)) : '';
+        const where = tot > 0 ? card('WHERE IT WENT', _evBars(bd.byTag, tot, k => k) + `<div class="ev-sub" style="margin-top:10px">Grouped by tag: fuel first, then the most specific tag on each spend.</div>`) : '';
+        const byDay = bd.byDay.length ? card('BY DAY', _evBars(bd.byDay, tot, k => k)) : '';
 
-        let tripHtml = '', paidVia = sec('PAID VIA', _evBars(bd.bySrc, tot, _evSrcLabel));
+        let tripHtml = '', paidVia = card('PAID VIA', _evBars(bd.bySrc, tot, _evSrcLabel));
         if (trip) {
           const c = _evSplitCalc(ev);
           paidVia = '';
           const sign = n => n >= 0 ? `<span class="ev-pos">+${_evR(n)}</span>` : `<span class="ev-neg">-${_evR(-n)}</span>`;
           const settle = c.transfers.length
-            ? c.transfers.map(x => `<div class="ev-settle"><b>Settlement:</b> ${esc(x.from)} pays ${esc(x.to)} <b>${_evR(x.amount)}</b></div>`).join('')
-            : `<div class="ev-settle">${c.shared > 0 ? 'All settled' : 'No shared spends yet'}</div>`;
+            ? c.transfers.map(x => sharp('SETTLEMENT', `${esc(x.from)} pays ${esc(x.to)} ${_evR(x.amount)}`)).join('')
+            : sharp('SETTLEMENT', c.shared > 0 ? 'All settled' : 'No shared spends yet');
           tripHtml = `
             ${settle}
-            ${sec('WHO OWES WHAT', `<table class="ev-tbl"><tr><th>Family</th><th>Share</th><th>Paid</th><th>Balance</th></tr>${c.groups.map(g => `<tr><td>${esc(g.label)} (${g.weight})</td><td>${_evR(g.share)}</td><td>${_evR(g.paid)}</td><td>${sign(g.net)}</td></tr>`).join('')}</table>`)}
-            ${sec('BY PERSON', `<table class="ev-tbl"><tr><th>Person</th><th>Weight</th><th>Share</th><th>Paid</th></tr>${c.people.map(p => `<tr><td>${esc(p.name)}</td><td>${p.weight}</td><td>${_evR(p.share)}</td><td>${_evR(p.paid)}</td></tr>`).join('')}</table>`)}
-            ${c.personal > 0 ? `<div class="ev-sub" style="margin:10px 4px 0">Personal spends of ${_evR(c.personal)} are recorded but not shared.</div>` : ''}`;
+            ${card('WHO OWES WHAT', `<table class="ev-tbl"><tr><th>Family</th><th>Share</th><th>Paid</th><th>Balance</th></tr>${c.groups.map(g => `<tr><td>${esc(g.label)} (${g.weight})</td><td>${_evR(g.share)}</td><td>${_evR(g.paid)}</td><td>${sign(g.net)}</td></tr>`).join('')}</table>`)}
+            ${card('BY PERSON', `<table class="ev-tbl"><tr><th>Person</th><th>Weight</th><th>Share</th><th>Paid</th></tr>${c.people.map(p => `<tr><td>${esc(p.name)}</td><td>${p.weight}</td><td>${_evR(p.share)}</td><td>${_evR(p.paid)}</td></tr>`).join('')}</table>${c.personal > 0 ? `<div class="ev-sub" style="margin-top:10px">Personal spends of ${_evR(c.personal)} are recorded but not shared.</div>` : ''}`)}`;
         }
         el.innerHTML = `
           <div class="ins-card ev-hero">
-            <div class="ev-sub">${trip ? 'TOTAL SHARED COST' : 'TOTAL SPENT'}</div>
+            <div class="ins-card-title">${trip ? 'TOTAL SHARED COST' : 'TOTAL SPENT'}</div>
             <div class="ev-total">${fmtF(tot)}</div>
-            <div class="ev-sub">${spends.length} spend${spends.length === 1 ? '' : 's'} · ${esc(_evRange(ev))}</div>
-            ${budget}
+            <div class="ev-sub">${esc(_evRange(ev))}</div>
+            ${budgetBar}
+            <div class="ev-sub" style="margin-top:10px">Kept apart: not counted in monthly totals, limits or Insights.</div>
           </div>
-          <div class="ev-sub" style="margin:-4px 4px 12px">Not counted in monthly totals, limits or Insights.</div>
+          <div class="ins-stat-row">
+            <div class="ins-stat"><div class="ins-stat-val">${counted.length}</div><div class="ins-stat-lbl">Spends</div><div class="ins-stat-sub" style="color:var(--teal)">${spends.length - counted.length ? (spends.length - counted.length) + ' personal' : 'all counted'}</div></div>
+            ${tile2}
+          </div>
           <button class="ev-btn" style="width:100%" onclick="APP.evAddSpend('${esc(ev.id)}')">+ Add spend</button>
-          <div class="ev-actions">${trip ? `<button class="ev-btn ev-btn-ghost" onclick="APP.evPeople('${esc(ev.id)}')">People & weights</button>` : ''}<button class="ev-btn ev-btn-ghost" onclick="APP.evShare('${esc(ev.id)}')">Share report</button><button class="ev-btn ev-btn-ghost" onclick="APP.evPrint()">Print / PDF</button></div>
+          <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.evPickRegular('${esc(ev.id)}')">From monthly spends</button>${trip ? `<button class="ev-btn ev-btn-ghost" onclick="APP.evPeople('${esc(ev.id)}')">People & weights</button>` : ''}</div>
+          <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.evShare('${esc(ev.id)}')">Share report</button><button class="ev-btn ev-btn-ghost" onclick="APP.evPrint()">Print / PDF</button></div>
           ${candHtml}
           ${tripHtml}
           ${this._evFuelCard(ev)}
           ${where}
           ${byDay}
           ${paidVia}
-          ${!trip && !bd.byDay.length && bd.byMonth.length > 1 ? sec('BY MONTH', _evBars(bd.byMonth, tot, k => k)) : ''}
-          <div class="sec-row" style="margin-top:18px"><span class="sec-lbl">${trip ? 'LEDGER' : 'ALL SPENDS'}</span></div>
-          <div class="ins-card" style="padding:6px 16px">${list}</div>
-          <div style="text-align:center;margin:18px 0 8px" class="ev-noprint"><button class="sec-lnk" style="color:var(--err)" onclick="APP.evDelete('${esc(ev.id)}')">Delete event</button></div>`;
+          ${!trip && !bd.byDay.length && bd.byMonth.length > 1 ? card('BY MONTH', _evBars(bd.byMonth, tot, k => k)) : ''}
+          <div class="ins-card" style="padding-top:14px;padding-bottom:6px"><div class="ins-card-title">${trip ? 'LEDGER' : 'ALL SPENDS'} · TAP TO EDIT</div>${list}</div>
+          <button class="ev-btn ev-btn-danger ev-noprint" onclick="APP.evDelete('${esc(ev.id)}')">Delete event</button>`;
       },
 
       evAddSpend(id) { S._addEventPre = id; this.go('add'); },
@@ -239,6 +248,7 @@
         const ev = _evById(evId); if (!ev) return;
         const t = (ev.spends || []).find(s => s.id === spendId); if (!t) return;
         const trip = _evIsTrip(ev);
+        const d = new Date(_evSpendTime(t)), iso = isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         let tripUi = '';
         if (trip) {
           const inSplit = p => Array.isArray(t.split) ? t.split.includes(p.id) : t.split !== 'personal';
@@ -247,15 +257,23 @@
             <label class="ev-chk"><input type="checkbox" id="evPers"${t.split === 'personal' ? ' checked' : ''}> Personal purchase (not shared)</label>`;
         }
         const fuelUi = _evHasFuelTag(t) ? `<span class="s-lbl">FUEL FILL</span><div style="display:flex;gap:8px"><input class="s-in" id="evFo" type="text" inputmode="decimal" maxlength="8" placeholder="Odometer km" aria-label="Odometer km" value="${esc(+t.odo > 0 ? String(t.odo) : '')}" style="flex:1;min-width:0;margin:0"><input class="s-in" id="evFl" type="text" inputmode="decimal" maxlength="7" placeholder="${_evParseLitres(t.merchant) ? 'Litres (' + _evParseLitres(t.merchant) + ' from name)' : 'Litres'}" aria-label="Litres" value="${esc(+t.litres > 0 ? String(t.litres) : '')}" style="flex:1;min-width:0;margin:0"></div><label class="ev-chk"><input type="checkbox" id="evFf"${t.full === true ? ' checked' : ''}> Tank filled to full</label>` : '';
-        safeModal(t.merchant + ' · ' + fmtF(t.amount), // title is set via textContent, so no esc()
-          `<div class="ev-sub" style="margin-bottom:10px">${esc(t.date)} ${esc(String(t.month || '').split(' ')[1] || '')} · ${esc(_evSrcLabel(t.source))}</div>
+        safeModal('Edit spend',
+          `<label class="s-lbl" for="evDs">WHAT WAS IT FOR?</label><input class="s-in" id="evDs" type="text" inputmode="text" maxlength="100" value="${esc(t.merchant || '')}">
+           <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label class="s-lbl" for="evAm">AMOUNT (₹)</label><input class="s-in" id="evAm" type="text" inputmode="decimal" maxlength="12" value="${esc(String(t.amount || ''))}"></div><div style="flex:1;min-width:0"><label class="s-lbl" for="evDt">DATE</label><input class="s-in" id="evDt" type="date" value="${esc(iso)}"></div></div>
+           <label class="s-lbl" for="evSr">PAID VIA</label><select class="s-in" id="evSr">${SRCS.map(x => `<option value="${esc(x.k)}"${x.k === t.source ? ' selected' : ''}>${esc(x.l)}</option>`).join('')}</select>
            <label class="s-lbl" for="evTg">TAGS (COMMA SEPARATED)</label><input class="s-in" id="evTg" type="text" inputmode="text" maxlength="80" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc((t.tags || []).join(', '))}">
            <div class="ev-sub" style="margin-top:4px">Tag it fuel to add litres and odometer.</div>
            ${fuelUi}
            ${tripUi}`,
           [{ l: 'Delete', c: 'mb-nil', a: () => { ev.spends = ev.spends.filter(s => s.id !== spendId); _commitSave('Spend deleted'); this.cm(); this.r_event(); } },
-           { l: 'Move to regular', c: 'mb-sec', a: () => { _evMoveOut(ev, spendId); _commitSave('Moved back to regular spends'); this.cm(); this.r_event(); } },
+           { l: 'Move to monthly', c: 'mb-sec', a: () => { _evMoveOut(ev, spendId); _commitSave('Moved back to monthly spends'); this.cm(); this.r_event(); } },
            { l: 'Save', c: 'mb-ok', a: () => {
+              const amt = parseINR(document.getElementById('evAm')?.value || '0');
+              if (!(amt > 0) || amt > MAX_AMT) { toast('Enter a valid amount'); return; }
+              const desc = (document.getElementById('evDs')?.value || '').trim() || 'Spend';
+              const dv = document.getElementById('evDt')?.value;
+              if (/^\d{4}-\d{2}-\d{2}$/.test(dv || '')) { const pk = _parseISODate(dv); t.date = pk.date; t.month = pk.month; } // native date input = exact ISO
+              t.amount = amt; t.merchant = desc; t.source = document.getElementById('evSr')?.value || t.source;
               const tags = [...new Set((document.getElementById('evTg')?.value || '').split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean))].slice(0, 8);
               t.tags = tags; tags.forEach(g => recordTagUsage(g));
               if (document.getElementById('evFo')) {
@@ -273,8 +291,46 @@
                   t.split = ids.length === ev.people.length ? 'all' : ids;
                 }
               }
-              _commitSave(); this.cm(); this.r_event();
+              _commitSave('Spend updated'); this.cm(); this.r_event();
             } }]);
+      },
+
+      // ── move regular (monthly) spends INTO an event ──
+      _evAdopt(ev, txns) {
+        if (_evIsTrip(ev)) txns.forEach(t => { t.paidBy = ev.lastPaidBy || ev.people[0].id; t.split = 'all'; });
+        _evMoveIn(ev, txns);
+        _commitSave();
+      },
+      hMoveToEvent(txId, evId) {
+        const ev = _evById(evId), t = (D.transactions || []).find(x => x.id === txId); if (!ev || !t) return;
+        userModal('Move to event?', `"${t.merchant}" (${fmtF(t.amount)}) will leave monthly reports, History and Insights and live only in "${ev.name}". You can move it back from the event.`,
+          [{ l: 'Cancel', c: 'mb-nil', a: () => this.cm() },
+           { l: 'Move', c: 'mb-ok', a: () => {
+              this._evAdopt(ev, [t]); this.cm();
+              const fb = document.getElementById('fBar'); if (fb) fb.innerHTML = '';
+              this.r_history(); toast(`Moved to ${ev.name}`);
+            } }]);
+      },
+      evPickRegular(evId) {
+        const ev = _evById(evId); if (!ev) return;
+        const list = (D.transactions || []).slice(0, 120);
+        if (!list.length) { toast('No monthly spends to move'); return; }
+        safeModal('Move from monthly spends',
+          `<input class="s-in" id="evPq" type="text" inputmode="text" placeholder="Search spends" aria-label="Search spends" oninput="APP._evPickFilter()">
+           <div class="ev-picklist" id="evPickList">${list.map(t => `<label class="ev-pick" data-q="${esc((t.merchant + ' ' + (t.tags || []).join(' ') + ' ' + t.date + ' ' + t.month).toLowerCase())}"><input type="checkbox" data-id="${esc(t.id)}"><span class="ev-pick-t"><b>${esc(t.merchant)}</b><small>${esc(t.date)} ${esc(String(t.month || '').split(' ')[1] || '')} · ${fmtF(t.amount)}</small></span></label>`).join('')}</div>
+           <div class="ev-sub" style="margin-top:6px">Showing your latest ${list.length}. Moved spends leave monthly reports.</div>`,
+          [{ l: 'Cancel', c: 'mb-nil', a: () => this.cm() },
+           { l: 'Move selected', c: 'mb-ok', a: () => {
+              const ids = new Set([...document.querySelectorAll('#evPickList input:checked')].map(i => i.dataset.id));
+              const picked = (D.transactions || []).filter(t => ids.has(t.id));
+              if (!picked.length) { toast('Select at least one spend'); return; }
+              this._evAdopt(ev, picked); this.cm(); S.eventId = ev.id; this.r_event();
+              toast(`${picked.length} spend${picked.length === 1 ? '' : 's'} moved to ${ev.name}`);
+            } }]);
+      },
+      _evPickFilter() {
+        const q = (document.getElementById('evPq')?.value || '').trim().toLowerCase();
+        document.querySelectorAll('#evPickList .ev-pick').forEach(r => { r.style.display = !q || r.dataset.q.includes(q) ? '' : 'none'; });
       },
 
       evDelete(id) {
@@ -387,7 +443,7 @@
         if (f.distance > 0) rows.push(kv('Fuel cost per km', '₹' + f.fuelPerKm.toFixed(2)), kv('Total trip cost per km', '₹' + f.tripPerKm.toFixed(2)));
         const legs = f.legs.length > 1 ? `<div class="ev-sub" style="margin:10px 0 4px">PER FILL</div>` + f.legs.map(l => `<div class="ev-kv"><span>${Math.round(l.from).toLocaleString('en-IN')} → ${Math.round(l.to).toLocaleString('en-IN')} km</span><b>${l.kmpl.toFixed(1)} km/l</b></div>`).join('') : '';
         const hint = f.distance > 0 ? '' : `<div class="ev-sub" style="margin-top:10px">Add start and end odometer (Edit) or odometer on each fill to get mileage and cost per km.</div>`;
-        return `<div class="sec-row" style="margin-top:18px"><span class="sec-lbl">FUEL</span></div><div class="ins-card">${rows.join('')}${legs}${hint}</div>`;
+        return `<div class="ins-card"><div class="ins-card-title">FUEL</div>${rows.join('')}${legs}${hint}</div>`;
       },
       selAddEvent(id) { S.addEvent = id; S.addPaidBy = null; S.addSplit = 'all'; this.renderAddEventChips(); this.valAdd(); },
     });

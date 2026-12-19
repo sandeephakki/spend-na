@@ -426,7 +426,7 @@
         // Service worker — served as a real same-origin /sw.js file.
         // data: and blob: URIs are opaque-origin and fail SW registration per spec
         // on modern Chrome/Firefox — NEW-001 fix. APP_VER bumped to 5.4 — NEW-002 fix.
-        const APP_VER = '6.18';
+        const APP_VER = '6.19';
         if ('serviceWorker' in navigator) {
           try {
             // v5.8: was a hardcoded absolute '/sw.js' — broke under a GitHub Pages
@@ -2383,6 +2383,7 @@
                   <div id="iet_sel_${t.id}" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px">
                     ${tTags.map(tag=>`<span class="tag-pill">#${esc(tag)}<button class="tag-pill-rm" onclick="APP.hToggleTag('${t.id}','${esc(tag)}')">\u00d7</button></span>`).join('')}
                   </div>
+                  ${(typeof _evList === 'function' && _evList().length) ? `<span class="ie-lbl" style="margin-top:12px;display:block">MOVE TO EVENT</span><div class="tag-chips">${_evList().map(ev => `<button class="tag-chip" onclick="APP.hMoveToEvent('${t.id}','${esc(ev.id)}')">${ev.type === 'trip' ? '\u{1F9F3}' : '\u{1F389}'} ${esc(ev.name)}</button>`).join('')}</div>` : ''}
                 </div>
               </div>
               <div class="htxn-actions-reveal">

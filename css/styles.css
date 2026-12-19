@@ -5241,3 +5241,14 @@
     .ev-prev { margin-top: 8px; padding: 8px 10px; border-radius: var(--r); background: var(--tealL); color: var(--tealD); font-size: 12px; }
     /* global reset sets appearance:none on inputs; checkboxes in event forms need to be drawn */
     .ev-chk input[type="checkbox"] { -webkit-appearance: checkbox; appearance: auto; width: 20px; height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--teal); }
+
+    /* EVENTS — v7.2 theme alignment (same fix as #insightsBody: body is padded, so inner cards need 0 margin) */
+    #evBody .ins-card, #evListBody .ins-card { margin-left: 0; margin-right: 0; }
+    .ev-btn-danger { width: 100%; background: transparent; border: 1.5px solid var(--fog); color: var(--err); margin: 6px 0 8px; }
+    .ev-row-ed { color: var(--mist); font-size: 15px; flex-shrink: 0; }
+    .ev-picklist { max-height: 42vh; overflow-y: auto; margin-top: 8px; }
+    .ev-pick { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--fog); cursor: pointer; }
+    .ev-pick:first-child { border-top: none; }
+    .ev-pick input[type="checkbox"] { -webkit-appearance: checkbox; appearance: auto; width: 20px; height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--teal); }
+    .ev-pick-t { display: flex; flex-direction: column; min-width: 0; font-size: 13px; color: var(--ink); }
+    .ev-pick-t small { font-size: 11px; color: var(--slate); margin-top: 2px; }

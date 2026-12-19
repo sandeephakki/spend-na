@@ -40,8 +40,8 @@
                   reference icon paths either, it only precaches './')
   HOST:           GitHub Pages — git push = deployed
   SCHEMA_VERSION: 2
-  SW_CACHE:       sn-v30
-  APP_VER (SW):   6.18 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
+  SW_CACHE:       sn-v31
+  APP_VER (SW):   6.19 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
   LS_KEY:         sn_v4
 
 ════════════════════════════════════════════════════════════════
@@ -644,6 +644,13 @@
                 event (so Travel loses to innova/hall). Tags match case-insensitively. Keyword guessing was removed.
   events-smart  v7.2: the Event chips (+ trip payer/split + fuel block) sit above the Smart Add bar, outside
                 #aiManualForm, so manual save AND aiSaveConfirmed both go through APP._evPlace(txn).
+  events-move   v7.2: spends move BOTH ways, never live in both places: monthly -> event via History edit panel
+                (MOVE TO EVENT chips, hMoveToEvent), event screen 'From monthly spends' picker (evPickRegular), or tag
+                match on create; event -> monthly via 'Move to monthly' in the Edit spend modal. All go through
+                _evAdopt / _evMoveIn / _evMoveOut. Event spends are fully editable (amount, name, date, source, tags,
+                fuel, payer/split) in evSpendMenu; dates use _parseISODate (never _parseDateInput: it silently falls back to today).
+  events-theme  v7.2: event screens reuse native blocks (.ins-card + .ins-card-title, .ins-stat-row, .ins-sharp). Body is
+                .scr-body--padded so '#evBody .ins-card{margin:0}' is required (same fix as #insightsBody) or cards inset 32px.
   events-ui     v7.2: global reset sets input{appearance:none}; checkboxes need .ev-chk input rule or they vanish.
   events-trip   v7.2: event spends need no bucket (saveManual stores 'necessary' if none picked). _evMoveOut
                 strips paidBy/split so a moved-back spend is a plain Transaction. People in use by a spend
