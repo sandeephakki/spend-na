@@ -43,7 +43,7 @@
       const t = (ev.spends || []).find(s => s.id === spendId);
       if (!t) return false;
       ev.spends = ev.spends.filter(s => s.id !== spendId);
-      const { paidBy, split, litres, odo, full, ...plain } = t; // split + fuel fields belong to events only
+      const { paidBy, split, ...plain } = t; // split fields belong to events only; fuel fields (vehicle, litres, odo, full) travel with the spend
       D.transactions = [plain, ...(D.transactions || [])].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
       if (typeof _invalidateMerchantIndex === 'function') _invalidateMerchantIndex();
       return true;
@@ -220,42 +220,84 @@
       return v > 0 && v < 500 ? v : 0;
     }
 
+    // ── Fuel (v7.2): works for monthly AND event spends. A fuel spend = tagged 'fuel'.
+    // Optional fields: vehicle (typed text), litres, odo (km reading at fill), full (tank filled to full).
+    function _fuelFillOf(t, where) {
+      const typed = +t.litres > 0, lit = typed ? +t.litres : _evParseLitres(t.merchant);
+      return { id: t.id, spend: t, where: where || '', amount: t.amount || 0, litres: lit, estLitres: !typed && lit > 0, odo: +t.odo > 0 ? +t.odo : 0, full: t.full === true, vehicle: String(t.vehicle || '').trim(), time: _evSpendTime(t) };
+    }
+    function _fuelSort(fills) { return fills.sort((x, y) => (x.odo && y.odo) ? x.odo - y.odo : x.time - y.time); }
     function _evFuelFills(ev) {
-      return ((ev && ev.spends) || []).filter(t => !_evIsPersonalSpend(t) && _evHasFuelTag(t)).map(t => {
-        const typed = +t.litres > 0, lit = typed ? +t.litres : _evParseLitres(t.merchant);
-        return { id: t.id, spend: t, amount: t.amount || 0, litres: lit, estLitres: !typed && lit > 0, odo: +t.odo > 0 ? +t.odo : 0, full: t.full === true, time: _evSpendTime(t) };
-      }).sort((x, y) => (x.odo && y.odo) ? x.odo - y.odo : x.time - y.time);
+      return _fuelSort(((ev && ev.spends) || []).filter(t => !_evIsPersonalSpend(t) && _evHasFuelTag(t)).map(t => _fuelFillOf(t, ev.name)));
+    }
+    function _fuelAllFills() {
+      const out = [];
+      (D.transactions || []).forEach(t => { if (_evHasFuelTag(t)) out.push(_fuelFillOf(t, '')); });
+      _evList().forEach(ev => (ev.spends || []).forEach(t => { if (!_evIsPersonalSpend(t) && _evHasFuelTag(t)) out.push(_fuelFillOf(t, ev.name)); }));
+      return out;
+    }
+    // vehicles, most recently used first; names match case-insensitively, first-seen casing wins
+    function _fuelVehicles() {
+      const seen = {}, order = [];
+      _fuelAllFills().filter(f => f.vehicle).sort((x, y) => y.time - x.time).forEach(f => { const k = f.vehicle.toLowerCase(); if (!seen[k]) { seen[k] = f.vehicle; order.push(f.vehicle); } });
+      return order;
+    }
+    function _fuelOfVehicle(fills, name) { const k = String(name || '').trim().toLowerCase(); return fills.filter(f => f.vehicle.toLowerCase() === k); }
+
+    // Mileage of one vehicle's fills. Full-tank to full-tank legs (partial fills with a reading in between count);
+    // else, if >= 2 readings, (highest - lowest odometer) / litres filled after the first reading ('approx').
+    function _fuelMileage(fillsIn) {
+      const fills = _fuelSort([...fillsIn]);
+      const anchors = fills.filter(f => f.odo && f.full && f.litres > 0);
+      const legs = [];
+      for (let i = 1; i < anchors.length; i++) {
+        const a = anchors[i - 1], b = anchors[i];
+        const lit = fills.filter(f => f.odo && f.litres > 0 && f.odo > a.odo && f.odo <= b.odo).reduce((x, f) => x + f.litres, 0);
+        const km = b.odo - a.odo;
+        if (lit > 0 && km > 0) legs.push({ from: a.odo, to: b.odo, km, litres: lit, kmpl: km / lit, toId: b.id });
+      }
+      if (legs.length) {
+        const km = legs.reduce((x, l) => x + l.km, 0), lit = legs.reduce((x, l) => x + l.litres, 0);
+        return { legs, mileage: km / lit, src: 'full tank to full tank', km };
+      }
+      const rd = fills.filter(f => f.odo);
+      if (rd.length >= 2 && rd[rd.length - 1].odo > rd[0].odo) {
+        const km = rd[rd.length - 1].odo - rd[0].odo, lit = rd.slice(1).reduce((x, f) => x + f.litres, 0);
+        if (lit > 0) return { legs: [], mileage: km / lit, src: 'approx: distance / litres', km };
+      }
+      return { legs: [], mileage: 0, src: '', km: 0 };
+    }
+    function _fuelStats(fills) {
+      const spent = fills.reduce((s, f) => s + f.amount, 0);
+      const withL = fills.filter(f => f.litres > 0);
+      const litres = withL.reduce((s, f) => s + f.litres, 0), lc = withL.reduce((s, f) => s + f.amount, 0);
+      const odos = fills.filter(f => f.odo).map(f => f.odo);
+      const m = _fuelMileage(fills);
+      return { count: fills.length, spent, litres, pricePerL: litres > 0 ? lc / litres : 0, estLitres: withL.some(f => f.estLitres), lastOdo: odos.length ? Math.max(...odos) : 0, legs: m.legs, mileage: m.mileage, mileageSrc: m.src, kmCovered: m.km };
+    }
+    // fills grouped by vehicle (blank vehicle last), each with stats
+    function _fuelByVehicle(fills) {
+      const g = {}, order = [];
+      fills.forEach(f => { const k = f.vehicle.toLowerCase(); if (!g[k]) { g[k] = { vehicle: f.vehicle, fills: [] }; order.push(k); } g[k].fills.push(f); });
+      return order.map(k => ({ ...g[k], stats: _fuelStats(g[k].fills) })).sort((a, b) => (a.vehicle ? 0 : 1) - (b.vehicle ? 0 : 1) || b.stats.spent - a.stats.spent);
     }
 
     function _evFuelCalc(ev) {
       const fills = _evFuelFills(ev);
       if (!fills.length) return null;
-      const spent = fills.reduce((s, f) => s + f.amount, 0);
-      const withL = fills.filter(f => f.litres > 0);
-      const litres = withL.reduce((s, f) => s + f.litres, 0);
-      const litresCost = withL.reduce((s, f) => s + f.amount, 0);
-      const r = { fills, count: fills.length, spent, litres, pricePerL: litres > 0 ? litresCost / litres : 0, estLitres: withL.some(f => f.estLitres) };
-      // distance: trip odometer first, else span of fill readings
+      const st = _fuelStats(fills);
+      const r = { fills, count: st.count, spent: st.spent, litres: st.litres, pricePerL: st.pricePerL, estLitres: st.estLitres };
+      r.vehicles = _fuelByVehicle(fills);
+      const multi = r.vehicles.filter(v => v.vehicle).length > 1;
       let distance = 0, distSrc = '';
-      if (+ev.startOdo > 0 && +ev.endOdo > +ev.startOdo) { distance = ev.endOdo - ev.startOdo; distSrc = 'trip odometer'; }
-      else { const o = fills.filter(f => f.odo).map(f => f.odo); if (o.length >= 2 && Math.max(...o) > Math.min(...o)) { distance = Math.max(...o) - Math.min(...o); distSrc = 'fill readings'; } }
-      r.distance = distance; r.distSrc = distSrc;
-      // mileage: full-tank to full-tank legs (partial fills with a reading in between are included)
-      const anchors = fills.filter(f => f.odo && f.full && f.litres > 0);
-      r.legs = [];
-      for (let i = 1; i < anchors.length; i++) {
-        const a = anchors[i - 1], b = anchors[i];
-        const lit = fills.filter(f => f.odo && f.litres > 0 && f.odo > a.odo && f.odo <= b.odo).reduce((x, f) => x + f.litres, 0);
-        const km = b.odo - a.odo;
-        if (lit > 0 && km > 0) r.legs.push({ from: a.odo, to: b.odo, km, litres: lit, kmpl: km / lit });
-      }
-      if (r.legs.length) {
-        const km = r.legs.reduce((x, l) => x + l.km, 0), lit = r.legs.reduce((x, l) => x + l.litres, 0);
-        r.mileage = km / lit; r.mileageSrc = 'full tank to full tank';
-      } else if (distance > 0 && litres > 0) {
-        r.mileage = distance / litres; r.mileageSrc = 'approx: distance / litres';
-      } else { r.mileage = 0; r.mileageSrc = ''; }
-      r.fuelPerKm = distance > 0 ? spent / distance : 0;
+      if (!multi && +ev.startOdo > 0 && +ev.endOdo > +ev.startOdo) { distance = ev.endOdo - ev.startOdo; distSrc = 'trip odometer'; }
+      else if (!multi) { const o = fills.filter(f => f.odo).map(f => f.odo); if (o.length >= 2 && Math.max(...o) > Math.min(...o)) { distance = Math.max(...o) - Math.min(...o); distSrc = 'fill readings'; } }
+      r.distance = distance; r.distSrc = distSrc; r.multi = multi;
+      r.legs = st.legs;
+      if (!multi && st.legs.length) { r.mileage = st.mileage; r.mileageSrc = st.mileageSrc; }
+      else if (!multi && distance > 0 && st.litres > 0) { r.mileage = distance / st.litres; r.mileageSrc = 'approx: distance / litres'; }
+      else { r.mileage = 0; r.mileageSrc = ''; }
+      r.fuelPerKm = distance > 0 ? st.spent / distance : 0;
       r.tripPerKm = distance > 0 ? _evTotal(ev) / distance : 0;
       return r;
     }

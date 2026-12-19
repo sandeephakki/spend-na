@@ -426,7 +426,7 @@
         // Service worker — served as a real same-origin /sw.js file.
         // data: and blob: URIs are opaque-origin and fail SW registration per spec
         // on modern Chrome/Firefox — NEW-001 fix. APP_VER bumped to 5.4 — NEW-002 fix.
-        const APP_VER = '6.19';
+        const APP_VER = '6.20';
         if ('serviceWorker' in navigator) {
           try {
             // v5.8: was a hardcoded absolute '/sw.js' — broke under a GitHub Pages
@@ -1291,7 +1291,7 @@
         const topbar = document.getElementById('topbar'), tabbar = document.getElementById('tabBar');
         topbar.style.display = tab === 'home' ? 'block' : 'none';
         tabbar.style.display = ['home', 'insights', 'month', 'history', 'sources', 'add'].includes(tab) ? 'flex' : 'none';
-        const map = { home: 'sHome', insights: 'sInsights', month: 'sMonth', history: 'sHist', add: 'sAdd', limits: 'sLimits', settings: 'sSettings', slice: 'sSlice', sources: 'sSources', normalize: 'sNormalize', events: 'sEvents', event: 'sEvent' };
+        const map = { home: 'sHome', insights: 'sInsights', month: 'sMonth', history: 'sHist', add: 'sAdd', limits: 'sLimits', settings: 'sSettings', slice: 'sSlice', sources: 'sSources', normalize: 'sNormalize', events: 'sEvents', event: 'sEvent', fuel: 'sFuel' };
         document.querySelectorAll('.scr').forEach(s => s.classList.remove('on'));
         const el = document.getElementById(map[tab]); if (el) el.classList.add('on');
         document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.t === tab));
@@ -1392,6 +1392,7 @@
       <div class="sec-row" style="margin-top:4px"><span class="sec-lbl">MY DATA</span><button class="sec-lnk" onclick="APP.go('history')">All history ›</button></div>
       ${srcIndicatorHTML}
       ${typeof _eventsHomeLine === 'function' ? _eventsHomeLine() : ''}
+      ${typeof _fuelHomeLine === 'function' ? _fuelHomeLine() : ''}
       <div class="foot"><div class="foot-t">🔒 All data stays only on your device</div><a href="http://www.hakki.in" target="_blank" class="foot-lk">© Sandeep Hakki · hakki.in · 2026</a></div>
     `;
       },
@@ -2383,6 +2384,7 @@
                   <div id="iet_sel_${t.id}" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px">
                     ${tTags.map(tag=>`<span class="tag-pill">#${esc(tag)}<button class="tag-pill-rm" onclick="APP.hToggleTag('${t.id}','${esc(tag)}')">\u00d7</button></span>`).join('')}
                   </div>
+                  ${typeof _fuelPanelHTML === 'function' ? _fuelPanelHTML(t) : ''}
                   ${(typeof _evList === 'function' && _evList().length) ? `<span class="ie-lbl" style="margin-top:12px;display:block">MOVE TO EVENT</span><div class="tag-chips">${_evList().map(ev => `<button class="tag-chip" onclick="APP.hMoveToEvent('${t.id}','${esc(ev.id)}')">${ev.type === 'trip' ? '\u{1F9F3}' : '\u{1F389}'} ${esc(ev.name)}</button>`).join('')}</div>` : ''}
                 </div>
               </div>
@@ -2881,6 +2883,7 @@
           <div class="act" onclick="APP.openMigrationWizard('settings')" style="cursor:pointer"><div class="act-ic">📱</div><div class="act-inf"><div class="act-t">Transfer to new device</div><div class="act-s">Move your data to another phone</div></div><div class="act-ar">›</div></div>
           <div class="act" onclick="APP.shareBlank()" style="cursor:pointer"><div class="act-ic">🎁</div><div class="act-inf"><div class="act-t">Share app with a friend</div><div class="act-s">Send a blank copy — no personal data</div></div><div class="act-ar">›</div></div>
           <div class="act" onclick="APP.go('events')" style="cursor:pointer"><div class="act-ic">🎉</div><div class="act-inf"><div class="act-t">Events</div><div class="act-s">Functions and trips, tracked apart from monthly reports</div></div><div class="act-ar">›</div></div>
+          <div class="act" onclick="APP.go('fuel')" style="cursor:pointer"><div class="act-ic">⛽</div><div class="act-inf"><div class="act-t">Fuel & vehicles</div><div class="act-s">Spend and mileage per vehicle</div></div><div class="act-ar">›</div></div>
           <div class="act" onclick="APP.go('normalize')" style="cursor:pointer"><div class="act-ic">🧹</div><div class="act-inf"><div class="act-t">Normalize records</div><div class="act-s">Find spends classified inconsistently and fix them</div></div><div class="act-ar">›</div></div>
           <div class="txt-eyebrow-mist">STORAGE</div>
           <div class="tgl-row"><div class="tgl-inf"><div class="tgl-lbl">Monthly file sharding</div><div class="tgl-sub">Keeps main file lean — past months saved separately</div></div><button class="tgl${FLAGS.get('data_sharding') ? ' on' : ''}" id="tgl-shard" onclick="FLAGS.set('data_sharding',!FLAGS.get('data_sharding'));this.classList.toggle('on');toast(FLAGS.get('data_sharding')?'Sharding on — months saved separately':'Sharding off')"><div class="tgl-k"></div></button></div>

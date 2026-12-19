@@ -256,7 +256,7 @@
             <span class="s-lbl">SHARED BY</span><div id="evSplitBox">${ev.people.map(p => `<label class="ev-chk"><input type="checkbox" data-pid="${esc(p.id)}"${inSplit(p) ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')}</div>
             <label class="ev-chk"><input type="checkbox" id="evPers"${t.split === 'personal' ? ' checked' : ''}> Personal purchase (not shared)</label>`;
         }
-        const fuelUi = _evHasFuelTag(t) ? `<span class="s-lbl">FUEL FILL</span><div style="display:flex;gap:8px"><input class="s-in" id="evFo" type="text" inputmode="decimal" maxlength="8" placeholder="Odometer km" aria-label="Odometer km" value="${esc(+t.odo > 0 ? String(t.odo) : '')}" style="flex:1;min-width:0;margin:0"><input class="s-in" id="evFl" type="text" inputmode="decimal" maxlength="7" placeholder="${_evParseLitres(t.merchant) ? 'Litres (' + _evParseLitres(t.merchant) + ' from name)' : 'Litres'}" aria-label="Litres" value="${esc(+t.litres > 0 ? String(t.litres) : '')}" style="flex:1;min-width:0;margin:0"></div><label class="ev-chk"><input type="checkbox" id="evFf"${t.full === true ? ' checked' : ''}> Tank filled to full</label>` : '';
+        const fuelUi = _evHasFuelTag(t) ? `<span class="s-lbl">FUEL FILL</span><input class="s-in" id="evFv" type="text" inputmode="text" maxlength="24" list="evVehList" placeholder="Vehicle, e.g. Innova" aria-label="Vehicle" value="${esc(t.vehicle || '')}"><datalist id="evVehList">${_fuelVehicles().map(v => `<option value="${esc(v)}">`).join('')}</datalist><div style="display:flex;gap:8px;margin-top:8px"><input class="s-in" id="evFo" type="text" inputmode="decimal" maxlength="8" placeholder="Odometer km" aria-label="Odometer km" value="${esc(+t.odo > 0 ? String(t.odo) : '')}" style="flex:1;min-width:0;margin:0"><input class="s-in" id="evFl" type="text" inputmode="decimal" maxlength="7" placeholder="${_evParseLitres(t.merchant) ? 'Litres (' + _evParseLitres(t.merchant) + ' from name)' : 'Litres'}" aria-label="Litres" value="${esc(+t.litres > 0 ? String(t.litres) : '')}" style="flex:1;min-width:0;margin:0"></div><label class="ev-chk"><input type="checkbox" id="evFf"${t.full === true ? ' checked' : ''}> Tank filled to full</label>` : '';
         safeModal('Edit spend',
           `<label class="s-lbl" for="evDs">WHAT WAS IT FOR?</label><input class="s-in" id="evDs" type="text" inputmode="text" maxlength="100" value="${esc(t.merchant || '')}">
            <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label class="s-lbl" for="evAm">AMOUNT (₹)</label><input class="s-in" id="evAm" type="text" inputmode="decimal" maxlength="12" value="${esc(String(t.amount || ''))}"></div><div style="flex:1;min-width:0"><label class="s-lbl" for="evDt">DATE</label><input class="s-in" id="evDt" type="date" value="${esc(iso)}"></div></div>
@@ -281,6 +281,7 @@
                 if (od > 0) t.odo = Math.round(od); else delete t.odo;
                 if (lt > 0) t.litres = Math.round(lt * 100) / 100; else delete t.litres;
                 t.full = !!document.getElementById('evFf')?.checked;
+                const vv = this._fuelCanon(document.getElementById('evFv')?.value); if (vv) t.vehicle = vv; else delete t.vehicle;
               }
               if (trip) {
                 t.paidBy = document.getElementById('evPb')?.value || t.paidBy;
@@ -384,6 +385,7 @@
       },
       // ── place a new spend into the selected event (shared by manual + Smart Add) ──
       _evPlace(txn) {
+        this._fuelApply(txn); // vehicle / odometer / litres apply to monthly AND event spends
         const ev = S.addEvent ? _evById(S.addEvent) : null;
         if (!ev) return null;
         if (_evIsTrip(ev)) {
@@ -391,45 +393,66 @@
           txn.split = S.addSplit === 'personal' ? 'personal' : (Array.isArray(S.addSplit) && S.addSplit.length ? S.addSplit : 'all');
           ev.lastPaidBy = txn.paidBy;
         }
-        if (_evHasFuelTag(txn)) {
-          const lit = parseFloat(document.getElementById('addLitres')?.value), odo = parseFloat(document.getElementById('addOdo')?.value);
-          if (lit > 0) txn.litres = Math.round(lit * 100) / 100;
-          if (odo > 0) txn.odo = Math.round(odo);
-          const fl = document.getElementById('addFull'); txn.full = fl ? !!fl.checked : false;
-        }
         ev.spends = [txn, ...(ev.spends || [])];
         S.eventId = ev.id;
         return ev;
       },
 
-      // ── fuel block on Add Spend: shown when an event is chosen AND tag 'fuel' is on ──
+      // ── fuel block on Add Spend: shown whenever tag 'fuel' is on (monthly or event spend) ──
+      _fuelCanon(name) {
+        const n = String(name || '').trim().slice(0, 24); if (!n) return '';
+        const hit = _fuelVehicles().find(v => v.toLowerCase() === n.toLowerCase());
+        return hit || n;
+      },
+      _fuelApply(txn) {
+        if (!_evHasFuelTag(txn)) return;
+        const veh = this._fuelCanon(document.getElementById('addVeh')?.value);
+        const lit = parseFloat(document.getElementById('addLitres')?.value), odo = parseFloat(document.getElementById('addOdo')?.value);
+        if (veh) txn.vehicle = veh;
+        if (lit > 0) txn.litres = Math.round(lit * 100) / 100;
+        if (odo > 0) txn.odo = Math.round(odo);
+        const fl = document.getElementById('addFull'); if (fl) txn.full = !!fl.checked;
+      },
       _renderFuelOpts() {
         const box = document.getElementById('addFuelOpts'); if (!box) return;
-        const ev = S.addEvent ? _evById(S.addEvent) : null;
-        const on = ev && (typeof _addTags !== 'undefined') && _addTags.some(g => String(g).toLowerCase() === 'fuel');
+        const on = (typeof _addTags !== 'undefined') && _addTags.some(g => String(g).toLowerCase() === 'fuel');
         if (!on) { if (box.innerHTML) box.innerHTML = ''; return; }
-        if (box.dataset.ev === ev.id && box.innerHTML) { this._evFuelPreview(); return; }
-        box.dataset.ev = ev.id;
+        if (box.innerHTML) { this._evFuelPreview(); return; } // keep what was typed
+        const vs = _fuelVehicles(), def = vs[0] || '';
         box.innerHTML = `<div class="s-lbl" style="margin-top:12px">FUEL FILL</div>
-          <div style="display:flex;gap:8px"><input class="s-in" id="addOdo" type="text" inputmode="decimal" maxlength="8" placeholder="Odometer km" aria-label="Odometer reading in km" oninput="APP._evFuelPreview()" style="flex:1;min-width:0;margin:0"><input class="s-in" id="addLitres" type="text" inputmode="decimal" maxlength="7" placeholder="Litres" aria-label="Litres filled" oninput="APP._evFuelPreview()" style="flex:1;min-width:0;margin:0"></div>
+          ${vs.length ? `<div class="ev-chiprow" id="addVehChips">${vs.map(v => `<div class="ev-chip${v === def ? ' on' : ''}" data-veh="${esc(v)}">${esc(v)}</div>`).join('')}</div>` : ''}
+          <input class="s-in" id="addVeh" type="text" inputmode="text" maxlength="24" placeholder="Vehicle, e.g. Innova, RX-100, Dio" aria-label="Vehicle" autocapitalize="words" autocorrect="off" spellcheck="false" value="${esc(def)}" oninput="APP._fuelVehInput()" style="margin:8px 0 0">
+          <div style="display:flex;gap:8px;margin-top:8px"><input class="s-in" id="addOdo" type="text" inputmode="decimal" maxlength="8" placeholder="Odometer km" aria-label="Odometer reading in km" oninput="APP._evFuelPreview()" style="flex:1;min-width:0;margin:0"><input class="s-in" id="addLitres" type="text" inputmode="decimal" maxlength="7" placeholder="Litres" aria-label="Litres filled" oninput="APP._evFuelPreview()" style="flex:1;min-width:0;margin:0"></div>
           <label class="ev-chk"><input type="checkbox" id="addFull" checked onchange="APP._evFuelPreview()"> Tank filled to full</label>
           <div class="ev-prev" id="addFuelPrev"></div>`;
+        box.onclick = (e) => { const c = e.target.closest('[data-veh]'); if (c) { document.getElementById('addVeh').value = c.dataset.veh; APP._fuelVehInput(); } };
+        this._evFuelPreview();
+      },
+      _fuelVehInput() {
+        const v = (document.getElementById('addVeh')?.value || '').trim().toLowerCase();
+        document.querySelectorAll('#addVehChips .ev-chip').forEach(c => c.classList.toggle('on', c.dataset.veh.toLowerCase() === v));
         this._evFuelPreview();
       },
       _evFuelPreview() {
-        const el = document.getElementById('addFuelPrev'), ev = S.addEvent ? _evById(S.addEvent) : null; if (!el || !ev) return;
+        const el = document.getElementById('addFuelPrev'); if (!el) return;
+        const veh = (document.getElementById('addVeh')?.value || '').trim();
         const amt = parseINR(document.getElementById('addAmt')?.value || '0') || 0;
         const lit = parseFloat(document.getElementById('addLitres')?.value) || 0, odo = parseFloat(document.getElementById('addOdo')?.value) || 0;
         const full = !!document.getElementById('addFull')?.checked;
+        const vf = veh ? _fuelOfVehicle(_fuelAllFills(), veh) : [];
         const bits = [];
         if (amt > 0 && lit > 0) bits.push('₹' + (amt / lit).toFixed(1) + '/L');
-        const prevs = _evFuelFills(ev).filter(f => f.odo && f.odo < odo);
+        const rd = _fuelSort(vf.filter(f => f.odo));
+        if (!odo && rd.length) bits.push('last reading ' + Math.round(rd[rd.length - 1].odo).toLocaleString('en-IN') + ' km');
+        const prevs = rd.filter(f => f.odo < odo);
         if (odo > 0 && prevs.length) {
           const pv = prevs[prevs.length - 1], km = odo - pv.odo;
           bits.push(km + ' km since last fill');
           if (full && pv.full && lit > 0) bits.push((km / lit).toFixed(1) + ' km/l');
         }
-        el.textContent = bits.length ? bits.join(' · ') : 'Add odometer and litres to get mileage.';
+        const st = vf.length ? _fuelStats(vf) : null;
+        if (st && st.mileage > 0) bits.push(veh + ' avg ' + st.mileage.toFixed(1) + ' km/l');
+        el.textContent = bits.length ? bits.join(' · ') : 'Add vehicle, odometer and litres to track mileage.';
       },
 
       // ── fuel card on the event screen ──
@@ -437,6 +460,9 @@
         const f = _evFuelCalc(ev); if (!f) return '';
         const kv = (k, v) => `<div class="ev-kv"><span>${k}</span><b>${v}</b></div>`;
         const rows = [kv('Fuel spent', fmtF(f.spent) + ` · ${f.count} fill${f.count === 1 ? '' : 's'}`)];
+        const named = f.vehicles.filter(v => v.vehicle);
+        if (named.length === 1) rows.push(kv('Vehicle', esc(named[0].vehicle)));
+        if (f.multi) named.forEach(v => rows.push(kv(esc(v.vehicle), fmtF(v.stats.spent) + (v.stats.mileage > 0 ? ` · ${v.stats.mileage.toFixed(1)} km/l` : ''))));
         if (f.litres > 0) rows.push(kv('Litres', f.litres.toFixed(1) + ' L' + (f.estLitres ? ' (some read from names)' : '')), kv('Average price', '₹' + f.pricePerL.toFixed(1) + '/L'));
         if (f.distance > 0) rows.push(kv('Distance', _evKm(f.distance) + ` <span class="ev-sub">${esc(f.distSrc)}</span>`));
         if (f.mileage > 0) rows.push(kv('Mileage', f.mileage.toFixed(1) + ' km/l' + ` <span class="ev-sub">${esc(f.mileageSrc)}</span>`));
@@ -445,6 +471,52 @@
         const hint = f.distance > 0 ? '' : `<div class="ev-sub" style="margin-top:10px">Add start and end odometer (Edit) or odometer on each fill to get mileage and cost per km.</div>`;
         return `<div class="ins-card"><div class="ins-card-title">FUEL</div>${rows.join('')}${legs}${hint}</div>`;
       },
+      // ── history edit panel: fuel details for a monthly spend tagged fuel ──
+      hSaveFuel(id) {
+        const v = this._fuelCanon(document.getElementById('hfv_' + id)?.value);
+        const od = parseFloat(document.getElementById('hfo_' + id)?.value), lt = parseFloat(document.getElementById('hfl_' + id)?.value);
+        _txnUpdate(id, t => {
+          const n = { ...t };
+          if (v) n.vehicle = v; else delete n.vehicle;
+          if (od > 0) n.odo = Math.round(od); else delete n.odo;
+          if (lt > 0) n.litres = Math.round(lt * 100) / 100; else delete n.litres;
+          n.full = !!document.getElementById('hff_' + id)?.checked;
+          return n;
+        });
+        _commitSave(); const fb = document.getElementById('fBar'); if (fb) fb.innerHTML = '';
+        this.r_history(); toast('Fuel details saved');
+      },
+
+      // ── Fuel & vehicles screen ──
+      fuelToggle(i) { const el = document.getElementById('fuelFills_' + i); if (el) el.style.display = el.style.display === 'none' ? '' : 'none'; },
+      r_fuel() {
+        const el = document.getElementById('fuelBody');
+        const fills = _fuelAllFills();
+        if (!fills.length) {
+          el.innerHTML = `<div class="empty-state"><div style="font-size:40px">⛽</div><div class="empty-t">No fuel spends yet</div><div class="empty-s">Tag a spend Fuel, then add the vehicle, odometer and litres. Mileage per vehicle shows up here.</div></div>`;
+          return;
+        }
+        const tot = _fuelStats(fills), groups = _fuelByVehicle(fills);
+        const kv = (k, v) => `<div class="ev-kv"><span>${k}</span><b>${v}</b></div>`;
+        const yr = t => String(t.month || '').split(' ')[1] || '';
+        const cards = groups.map((g, i) => {
+          const st = g.stats, legMap = {}; st.legs.forEach(l => { legMap[l.toId] = l; });
+          const last = st.legs.length ? st.legs[st.legs.length - 1] : null;
+          const rows = [kv('Spent', fmtF(st.spent))];
+          if (st.litres > 0) rows.push(kv('Litres', st.litres.toFixed(1) + ' L' + (st.estLitres ? ' (some read from names)' : '')), kv('Average price', '₹' + st.pricePerL.toFixed(1) + '/L'));
+          if (st.mileage > 0) rows.push(kv('Average mileage', st.mileage.toFixed(1) + ' km/l <span class="ev-sub">' + esc(st.mileageSrc) + '</span>'));
+          if (last) rows.push(kv('Last fill', last.kmpl.toFixed(1) + ' km/l'));
+          if (st.kmCovered > 0) rows.push(kv('Distance tracked', Math.round(st.kmCovered).toLocaleString('en-IN') + ' km'));
+          if (st.mileage === 0) rows.push(`<div class="ev-sub" style="margin-top:8px">Need odometer and litres on at least two fills (mark full tanks) to get mileage.</div>`);
+          const list = [...g.fills].sort((a, b) => b.time - a.time).map(f => {
+            const lg = legMap[f.id];
+            return `<div class="ev-row" style="cursor:default"><div class="ev-row-l"><div class="ev-row-t">${esc(f.spend.date)} ${esc(yr(f.spend))} · ${fmtF(f.amount)}</div><div class="ev-row-s">${f.odo ? Math.round(f.odo).toLocaleString('en-IN') + ' km · ' : ''}${f.litres > 0 ? f.litres.toFixed(1) + ' L · ' : ''}${esc(f.where || 'Monthly')}</div></div><div class="ev-row-a">${lg ? lg.kmpl.toFixed(1) + ' km/l' : ''}</div></div>`;
+          }).join('');
+          return `<div class="ins-card"><div class="ins-card-title">${esc((g.vehicle || 'NO VEHICLE').toUpperCase())}</div><div class="ev-sub" style="margin:-6px 0 8px">${st.count} fill${st.count === 1 ? '' : 's'}${st.lastOdo ? ' · last reading ' + Math.round(st.lastOdo).toLocaleString('en-IN') + ' km' : ''}</div>${rows.join('')}<button class="ev-btn ev-btn-ghost" style="margin:12px 0 0;width:100%" onclick="APP.fuelToggle(${i})">Show fills</button><div id="fuelFills_${i}" style="display:none;margin-top:6px">${list}</div>${g.vehicle ? '' : `<div class="ev-sub" style="margin-top:8px">Add the vehicle: History, swipe the spend, tap Move, then Fuel fill.</div>`}</div>`;
+        }).join('');
+        el.innerHTML = `<div class="ins-stat-row"><div class="ins-stat"><div class="ins-stat-val">${fmtF(tot.spent)}</div><div class="ins-stat-lbl">Fuel spent, all time</div><div class="ins-stat-sub" style="color:var(--teal)">${tot.count} fills</div></div><div class="ins-stat"><div class="ins-stat-val">${tot.litres > 0 ? tot.litres.toFixed(0) + ' L' : '–'}</div><div class="ins-stat-lbl">Litres</div><div class="ins-stat-sub" style="color:var(--slate)">${tot.pricePerL > 0 ? '₹' + tot.pricePerL.toFixed(1) + '/L avg' : 'add litres'}</div></div></div>${cards}<div class="ev-sub" style="margin:4px 4px 12px">Counts fuel spends from monthly records and from events.</div>`;
+      },
+
       selAddEvent(id) { S.addEvent = id; S.addPaidBy = null; S.addSplit = 'all'; this.renderAddEventChips(); this.valAdd(); },
     });
 
@@ -454,3 +526,20 @@
       if (typeof orig !== 'function') return;
       APP.renderAddTagChips = function () { const r = orig.apply(this, arguments); try { this._renderFuelOpts(); } catch (e) { console.warn('[fuel]', e); } return r; };
     })();
+
+    // Fuel panel for the History edit row (called from the row template in app.js).
+    function _fuelPanelHTML(t) {
+      if (!_evHasFuelTag(t)) return '';
+      const id = esc(t.id);
+      return `<span class="ie-lbl" style="margin-top:12px;display:block">FUEL FILL</span>
+        <input class="s-in" style="font-size:13px;padding:8px 10px;margin-bottom:6px" type="text" id="hfv_${id}" list="hfd_${id}" maxlength="24" placeholder="Vehicle, e.g. Innova" aria-label="Vehicle" value="${esc(t.vehicle || '')}"><datalist id="hfd_${id}">${_fuelVehicles().map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+        <div style="display:flex;gap:8px"><input class="s-in" style="font-size:13px;padding:8px 10px;flex:1;min-width:0;margin:0" type="text" inputmode="decimal" id="hfo_${id}" maxlength="8" placeholder="Odometer km" aria-label="Odometer km" value="${esc(+t.odo > 0 ? String(t.odo) : '')}"><input class="s-in" style="font-size:13px;padding:8px 10px;flex:1;min-width:0;margin:0" type="text" inputmode="decimal" id="hfl_${id}" maxlength="7" placeholder="Litres" aria-label="Litres" value="${esc(+t.litres > 0 ? String(t.litres) : '')}"></div>
+        <label class="ev-chk"><input type="checkbox" id="hff_${id}"${t.full === true ? ' checked' : ''}> Tank filled to full</label>
+        <button onclick="APP.hSaveFuel('${id}')" class="btn-teal-sm" style="margin-bottom:10px">Save fuel details</button>`;
+    }
+
+    function _fuelHomeLine() {
+      const fills = _fuelAllFills(); if (!fills.length) return '';
+      const st = _fuelStats(fills), nv = _fuelByVehicle(fills).filter(g => g.vehicle).length;
+      return `<div class="sec-row" style="margin-top:4px"><span class="sec-lbl">FUEL</span><button class="sec-lnk" onclick="APP.go('fuel')">Details ›</button></div><div class="act" onclick="APP.go('fuel')" style="cursor:pointer"><div class="act-ic">⛽</div><div class="act-inf"><div class="act-t">Fuel & vehicles</div><div class="act-s">${fmtF(st.spent)} · ${st.count} fill${st.count === 1 ? '' : 's'}${nv ? ' · ' + nv + ' vehicle' + (nv === 1 ? '' : 's') : ''}${st.mileage > 0 ? ' · ' + st.mileage.toFixed(1) + ' km/l' : ''}</div></div><div class="act-ar">›</div></div>`;
+    }

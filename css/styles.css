@@ -293,6 +293,7 @@
       #sNormalize,
       #sEvents,
       #sEvent,
+      #sFuel,
       #mmBody {
         max-width: 680px;
         margin: 0 auto;
@@ -5183,7 +5184,8 @@
    EVENTS — v7.2 (tokens only: works in light and dark)
 ═══════════════════════════════════════════════════ */
     body.on-events-screen #fabAdd,
-    body.on-event-screen #fabAdd { display: none; }
+    body.on-event-screen #fabAdd,
+    body.on-fuel-screen #fabAdd { display: none; }
     .ev-btn { padding: 13px 18px; border: none; border-radius: var(--r); background: var(--teal); color: #fff; font-family: var(--ff); font-size: 15px; font-weight: 700; cursor: pointer; margin-bottom: 12px; }
     .ev-btn-sm { padding: 8px 14px; font-size: 12px; margin: 0; flex-shrink: 0; }
     .ev-item { cursor: pointer; }
@@ -5243,7 +5245,7 @@
     .ev-chk input[type="checkbox"] { -webkit-appearance: checkbox; appearance: auto; width: 20px; height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--teal); }
 
     /* EVENTS — v7.2 theme alignment (same fix as #insightsBody: body is padded, so inner cards need 0 margin) */
-    #evBody .ins-card, #evListBody .ins-card { margin-left: 0; margin-right: 0; }
+    #evBody .ins-card, #evListBody .ins-card, #fuelBody .ins-card { margin-left: 0; margin-right: 0; }
     .ev-btn-danger { width: 100%; background: transparent; border: 1.5px solid var(--fog); color: var(--err); margin: 6px 0 8px; }
     .ev-row-ed { color: var(--mist); font-size: 15px; flex-shrink: 0; }
     .ev-picklist { max-height: 42vh; overflow-y: auto; margin-top: 8px; }

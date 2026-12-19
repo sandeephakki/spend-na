@@ -54,7 +54,7 @@
     // BUG-021: Swipe right to go back on sub-screens
     (function () {
       let sx = 0, sy = 0;
-      const BACK_SCREENS = { sort: 'home', slice: 'month', events: 'home', event: 'events', add: 'home', limits: 'home', settings: 'home', normalize: 'settings' };
+      const BACK_SCREENS = { sort: 'home', slice: 'month', events: 'home', event: 'events', fuel: 'home', add: 'home', limits: 'home', settings: 'home', normalize: 'settings' };
       document.addEventListener('touchstart', e => { if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, { passive: true });
       document.addEventListener('touchend', e => {
         if (!e.changedTouches.length) return;

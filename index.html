@@ -40,8 +40,8 @@
                   reference icon paths either, it only precaches './')
   HOST:           GitHub Pages — git push = deployed
   SCHEMA_VERSION: 2
-  SW_CACHE:       sn-v31
-  APP_VER (SW):   6.19 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
+  SW_CACHE:       sn-v32
+  APP_VER (SW):   6.20 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
   LS_KEY:         sn_v4
 
 ════════════════════════════════════════════════════════════════
@@ -637,9 +637,15 @@
   events-backup v7.2: single-file JSON carries D.events as-is; ZIP backup writes/reads Spend-na/events.json;
                 Merge imports use _mergeEvents (by id, spends by id). Replace import takes the file's events.
   events-fuel   v7.2: parent tag 'fuel' (case-insensitive; 'Fuel' is a PRESET_TAG) switches the fuel block on in
-                Add Spend, only when an Event chip is also selected. Fuel spend fields: litres, odo (km), full (bool);
+                Add Spend for ANY spend, monthly or event (#addFuelOpts sits outside #addEventSec). Fuel spend fields:
+                vehicle (typed text, matched case-insensitively, _fuelCanon keeps first-seen casing), litres, odo (km), full (bool);
                 litres fall back to the name ("27.13 Diesel"). Mileage = full-tank-to-full-tank legs, else
                 (end-start odometer)/litres marked 'approx'. Partial fills need an odometer to count inside a leg.
+  fuel-vehicle  v7.2: per-vehicle report lives on sFuel (r_fuel) = monthly fuel spends + event fuel spends,
+                grouped by vehicle (_fuelAllFills/_fuelByVehicle/_fuelMileage in js/bal/events). Mileage per vehicle is
+                full-tank-to-full-tank legs; fills without vehicle sit under 'NO VEHICLE'. Fuel fields stay on a spend when
+                it moves between monthly and event (only paidBy/split are stripped). History edit panel has a FUEL FILL
+                section (_fuelPanelHTML / hSaveFuel) for monthly fuel spends.
   events-cat    v7.2: 'WHERE IT WENT' is tags-only: 'fuel' wins, else the tag used on the fewest spends of the
                 event (so Travel loses to innova/hall). Tags match case-insensitively. Keyword guessing was removed.
   events-smart  v7.2: the Event chips (+ trip payer/split + fuel block) sit above the Smart Add bar, outside
@@ -1462,7 +1468,6 @@
               <span class="add-lbl">EVENT <span style="font-size:9px;color:var(--mist);font-weight:500;letter-spacing:0;text-transform:none">optional · kept out of monthly reports</span></span>
               <div id="addEventChips" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-top:8px"></div>
               <div id="addTripOpts"></div>
-              <div id="addFuelOpts"></div>
             </div>
             <div class="ai-status" id="aiStatus"></div>
 
@@ -1564,6 +1569,7 @@
               </div>
               <div id="addTagSelected" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px"></div>
             </div>
+            <div id="addFuelOpts" style="padding:0 16px"></div>
             <!-- IMP-2: sticky thumb-reachable Save button -->
             <div style="padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));margin-top:8px">
               <button id="addSave" class="add-save-btn" onclick="APP.saveManual()" disabled
@@ -1621,6 +1627,16 @@
             <button class="shdr-action" onclick="APP.evEdit(S.eventId)">Edit</button>
           </div>
           <div class="scr-body scr-body--padded" id="evBody"></div>
+        </div>
+
+        <!-- FUEL & VEHICLES (v7.2) -->
+        <div class="scr" id="sFuel">
+          <div class="shdr">
+            <button class="shdr-back" onclick="APP.go('home')">← Back</button>
+            <div class="shdr-title">Fuel & vehicles</div>
+            <span style="min-width:56px"></span>
+          </div>
+          <div class="scr-body scr-body--padded" id="fuelBody"></div>
         </div>
 
         <!-- SOURCES -->
