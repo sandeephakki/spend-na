@@ -30,7 +30,7 @@
         return head + mline + `<div class="act" onclick="APP.go('events')" style="cursor:pointer"><div class="act-ic">🎉</div><div class="act-inf"><div class="act-t">Track a special event</div><div class="act-s">Functions and trips, kept out of monthly totals</div></div><div class="act-ar">›</div></div>`;
       }
       return head + mline + evs.slice(0, 3).map(ev =>
-        `<div class="act" onclick="APP.evOpen('${esc(ev.id)}')" style="cursor:pointer"><div class="act-ic">${_evIsTrip(ev) ? '🧳' : '🎉'}</div><div class="act-inf"><div class="act-t">${esc(ev.name)}</div><div class="act-s">${fmtF(_evTotal(ev))} · ${(ev.spends || []).length} spend${(ev.spends || []).length === 1 ? '' : 's'} · not in monthly totals</div></div><div class="act-ar">›</div></div>`
+        `<div class="act" onclick="APP.evOpen('${esc(ev.id)}')" style="cursor:pointer"><div class="act-ic">${_evIsTrip(ev) ? '🧳' : '🎉'}</div><div class="act-inf"><div class="act-t">${esc(ev.name)}</div><div class="act-s">${fmtF(_evAll(ev))} · ${(ev.spends || []).length} spend${(ev.spends || []).length === 1 ? '' : 's'} · not in monthly totals</div></div><div class="act-ar">›</div></div>`
       ).join('');
     }
 
@@ -48,6 +48,7 @@
     Object.assign(APP, {
       evSetFilter(f) { S.evFilter = f; this.r_events(); },
       r_events() {
+        if (_evBackfill()) _commitSave();
         const all = _evList();
         const el = document.getElementById('evListBody');
         if (!all.length) {
@@ -61,10 +62,10 @@
         const chip = (k, label) => `<div class="ev-chip${f === k ? ' on' : ''}" onclick="APP.evSetFilter('${k}')">${label}</div>`;
         const bar = `<div class="ev-chiprow" style="margin:0 0 12px">${chip('open', 'Open (' + nOpen + ')')}${chip('closed', 'Closed (' + nClosed + ')')}${chip('all', 'All (' + all.length + ')')}</div>`;
         const items = evs.length ? evs.map(ev => {
-          const tot = _evTotal(ev), n = (ev.spends || []).length;
+          const n = (ev.spends || []).length;
           const bud = ev.budget > 0 ? ` · budget ${fmtF(ev.budget)}` : '';
           const badge = _evClosed(ev) ? ` <span class="ev-badge">Closed</span>` : '';
-          return `<div class="ins-card ev-item" onclick="APP.evOpen('${esc(ev.id)}')"><div class="ev-item-t">${_evIsTrip(ev) ? '🧳 ' : ''}${esc(ev.name)}${badge}</div><div class="ev-item-amt">${fmtF(tot)}</div><div class="ev-item-s">${n} spend${n === 1 ? '' : 's'} · ${esc(_evRange(ev))}${bud}</div></div>`;
+          return `<div class="ins-card ev-item" onclick="APP.evOpen('${esc(ev.id)}')"><div class="ev-item-t">${_evIsTrip(ev) ? '🧳 ' : ''}${esc(ev.name)}${badge}</div><div class="ev-item-amt">${fmtF(_evAll(ev))}</div><div class="ev-item-s">${n} spend${n === 1 ? '' : 's'} · ${esc(_evRange(ev))}${bud}</div></div>`;
         }).join('') : `<div class="ev-sub" style="padding:14px 4px">${f === 'closed' ? 'No closed events yet. Close an event from its screen when it is finished.' : 'No open events. Tap + New to start one.'}</div>`;
         el.innerHTML = bar + items;
       },
@@ -72,6 +73,7 @@
       evOpen(id) { S.eventId = id; this.go('event'); },
 
       r_event() {
+        if (_evBackfill()) _commitSave();
         const ev = _evById(S.eventId);
         const el = document.getElementById('evBody');
         if (!ev) { this.go('events'); return; }
@@ -82,15 +84,16 @@
         const cands = closed ? [] : _evCandidates(ev);
         const card = (title, body) => body ? `<div class="ins-card"><div class="ins-card-title">${title}</div>${body}</div>` : '';
         const sharp = (label, text) => `<div class="ins-sharp"><div class="ins-sharp-label">◈ ${label}</div><div class="ins-sharp-text">${text}</div></div>`;
-        const counted = spends.filter(t => !_evIsPersonalSpend(t));
-        const biggest = counted.reduce((m, t) => Math.max(m, t.amount || 0), 0);
+        const counted = spends.filter(t => !_evIsPersonalSpend(t)), persN = spends.length - counted.length;
+        const allTot = _evAll(ev), persTot = allTot - tot;
+        const biggest = spends.reduce((m, t) => Math.max(m, t.amount || 0), 0);
         let budgetBar = '', tile2;
         if (ev.budget > 0) {
-          const left = ev.budget - tot, pct = Math.min(Math.round((tot / ev.budget) * 100), 100);
+          const left = ev.budget - allTot, pct = Math.min(Math.round((allTot / ev.budget) * 100), 100);
           budgetBar = `<div class="ev-bar-track" style="margin-top:12px"><div class="ev-bar-fill${left < 0 ? ' over' : ''}" style="width:${pct}%"></div></div>`;
           tile2 = `<div class="ins-stat"><div class="ins-stat-val" style="color:${left < 0 ? 'var(--err)' : 'var(--ink)'}">${fmtF(Math.abs(left))}</div><div class="ins-stat-lbl">${left >= 0 ? 'Budget left' : 'Over budget'}</div><div class="ins-stat-sub" style="color:var(--slate)">of ${fmtF(ev.budget)}</div></div>`;
         } else {
-          tile2 = `<div class="ins-stat"><div class="ins-stat-val">${fmtF(biggest)}</div><div class="ins-stat-lbl">Largest spend</div><div class="ins-stat-sub" style="color:var(--slate)">${counted.length ? 'avg ' + fmtF(Math.round(tot / counted.length)) : 'none yet'}</div></div>`;
+          tile2 = `<div class="ins-stat"><div class="ins-stat-val">${fmtF(biggest)}</div><div class="ins-stat-lbl">Largest spend</div><div class="ins-stat-sub" style="color:var(--slate)">${spends.length ? 'avg ' + fmtF(Math.round(allTot / spends.length)) : 'none yet'}</div></div>`;
         }
         const candHtml = cands.length ? `<div class="ev-note"><div>${cands.length} regular spend${cands.length === 1 ? '' : 's'} tagged #${esc(_evSlug(ev.name))} (${fmtF(cands.reduce((s, t) => s + (t.amount || 0), 0))}) still count in monthly reports.</div><button class="ev-btn ev-btn-sm" onclick="APP.evMoveTagged('${esc(ev.id)}')">Move here</button></div>` : '';
         const rowSub = t => `${esc(t.date)} · ` + (trip ? `paid by ${esc(_evPayerName(ev, t))} · ${esc(_evSplitLabel(ev, t))}` : esc(_evSrcLabel(t.source))) + ((t.tags || []).length ? ' · ' + (t.tags || []).map(g => '#' + esc(g)).join(' ') : '');
@@ -124,20 +127,22 @@
         }
         el.innerHTML = `
           <div class="ins-card ev-hero">
-            <div class="ins-card-title">${trip ? 'TOTAL SHARED COST' : 'TOTAL SPENT'}</div>
-            <div class="ev-total">${fmtF(tot)}</div>
+            <div class="ins-card-title">TOTAL SPENT</div>
+            <div class="ev-total">${fmtF(allTot)}</div>
             <div class="ev-sub">${esc(_evRange(ev))} · tag #${esc(_evTagOf(ev))}</div>
             ${budgetBar}
+            ${trip && persN ? `<div class="ev-sub" style="margin-top:8px">Shared ${fmtF(tot)} · Personal ${fmtF(persTot)} (not split)</div>` : ''}
             <div class="ev-sub" style="margin-top:10px">Not in monthly totals, limits or Insights. It does reduce your account balance.</div>
           </div>
           <div class="ins-stat-row">
-            <div class="ins-stat"><div class="ins-stat-val">${counted.length}</div><div class="ins-stat-lbl">Spends</div><div class="ins-stat-sub" style="color:var(--teal)">${spends.length - counted.length ? (spends.length - counted.length) + ' personal' : 'all counted'}</div></div>
+            <div class="ins-stat"><div class="ins-stat-val">${spends.length}</div><div class="ins-stat-lbl">Spends</div><div class="ins-stat-sub" style="color:var(--teal)">${persN ? persN + ' personal' : (trip ? 'all shared' : 'all counted')}</div></div>
             ${tile2}
           </div>
           ${closed ? `<div class="ins-sharp"><div class="ins-sharp-label">◈ CLOSED</div><div class="ins-sharp-text">Closed ${esc(_evFmtISO(String(ev.closedAt || '').slice(0, 10)))}. It sits in History as an event record.</div></div><button class="ev-btn" style="width:100%" onclick="APP.evReopen('${esc(ev.id)}')">Reopen event</button>` : `<button class="ev-btn" style="width:100%" onclick="APP.evAddSpend('${esc(ev.id)}')">+ Add spend</button>
           <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.evPickRegular('${esc(ev.id)}')">From monthly spends</button><button class="ev-btn ev-btn-ghost" onclick="APP.evPeople('${esc(ev.id)}')">${trip ? 'People (' + ev.people.length + ')' : 'Split with others'}</button></div>`}
           <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.evShare('${esc(ev.id)}')">Share report</button><button class="ev-btn ev-btn-ghost" onclick="APP.evPrint()">Print / PDF</button></div>
           ${candHtml}
+          ${trip && !closed && tot === 0 && persN > 0 ? `<div class="ev-note"><div>All spends here are marked Personal, so nothing is being split. If you are paying for everything yourself, turn the split off.</div><button class="ev-btn ev-btn-sm" onclick="APP.evTrackAlone('${esc(ev.id)}')">Track alone</button></div>` : ''}
           ${tripHtml}
           ${this._evFuelCard(ev)}
           ${this._evPeriodCard(ev)}

@@ -1,5 +1,5 @@
-const C = 'sn-v35';
-const APP_VER = '6.23';
+const C = 'sn-v36';
+const APP_VER = '6.24';
 self.addEventListener('install', e => {
   // v5.8: was caches.open(C).then(c => c.add('/')) — an absolute '/' resolves
   // to the origin root, which is wrong under a GitHub Pages project subpath

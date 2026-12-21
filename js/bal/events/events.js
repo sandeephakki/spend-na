@@ -17,6 +17,8 @@
     function _evIsPersonalSpend(t) { return t && t.split === 'personal'; }
     function _evTotal(ev) { return ((ev && ev.spends) || []).reduce((s, t) => s + (_evIsPersonalSpend(t) ? 0 : (t.amount || 0)), 0); }
     // Split mode = the event has 2 or more people. With 0 or 1 person it is a plain event (no payer/split fields).
+    // Everything recorded in the event, including personal purchases (those are only left out of the SHARED cost/split).
+    function _evAll(ev) { return ((ev && ev.spends) || []).reduce((s, t) => s + (+t.amount || 0), 0); }
     function _evIsTrip(ev) { return !!ev && Array.isArray(ev.people) && ev.people.length >= 2; }
     function _evSplitClear(ev) { (ev.spends || []).forEach(t => { delete t.paidBy; delete t.split; }); delete ev.lastPaidBy; }
 
@@ -351,4 +353,14 @@
       });
       const sum = k => rows.reduce((s, r) => s + r[k], 0);
       return { rows, regular: sum('regular'), event: sum('event'), together: sum('together'), cost: _evTotal(ev), split: _evIsTrip(ev) };
+    }
+
+    // Older events: freeze ev.tag and put it on every spend (idempotent). Returns true if anything changed.
+    function _evBackfill() {
+      let changed = false;
+      _evList().forEach(ev => {
+        if (!ev.tag) { ev.tag = _evUniqueTag(ev.name, ev.id); changed = true; }
+        (ev.spends || []).forEach(t => { const n = (t.tags || []).length; _evTagEnsure(ev, t); if ((t.tags || []).length !== n) changed = true; });
+      });
+      return changed;
     }

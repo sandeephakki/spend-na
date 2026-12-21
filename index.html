@@ -40,8 +40,8 @@
                   reference icon paths either, it only precaches './')
   HOST:           GitHub Pages — git push = deployed
   SCHEMA_VERSION: 2
-  SW_CACHE:       sn-v35
-  APP_VER (SW):   6.23 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
+  SW_CACHE:       sn-v36
+  APP_VER (SW):   6.24 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
   LS_KEY:         sn_v4
 
 ════════════════════════════════════════════════════════════════
@@ -658,6 +658,10 @@
   events-theme  v7.2: event screens reuse native blocks (.ins-card + .ins-card-title, .ins-stat-row, .ins-sharp). Body is
                 .scr-body--padded so '#evBody .ins-card{margin:0}' is required (same fix as #insightsBody) or cards inset 32px.
   events-ui     v7.2: global reset sets input{appearance:none}; checkboxes need .ev-chk input rule or they vanish.
+  events-totals v7.2: event screens show _evAll(ev) = EVERYTHING recorded (personal purchases included) as TOTAL SPENT;
+                _evTotal(ev) = shared cost only (settlement, breakdowns, per-person shares). Never show _evTotal as the
+                headline: a split event whose spends are all 'personal' would read 0. _evBackfill (run by r_events/r_event)
+                freezes ev.tag and adds it to every spend of events created before v6.23.
   events-acct   v7.2: TWO different numbers. summary(month) = MONTHLY TOTAL (limits, buckets, Insights, forecast) and never
                 includes events. _acctSpent(month) = summary + _evOutflow(month) = ACCOUNT AMOUNT, used by Sources balance,
                 Home source indicator, carry-forward and _getPaydayInfo. In split mode only spends paid by people[0] (you)
