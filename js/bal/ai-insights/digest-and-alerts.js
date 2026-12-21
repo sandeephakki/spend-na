@@ -117,7 +117,7 @@
       const totalIncome = curSrc.reduce((s, x) => s + (Number(x.amount) || 0), 0);
       if (totalIncome <= 0) return null;
       const sm = summary(curMon); // BUG-1: scope to current month
-      const spent = sm.total || 0;
+      const spent = (sm.total || 0) + (typeof _evOutflow === 'function' ? _evOutflow(curMon) : 0); // v7.2: events are real money out
       const left = totalIncome - spent;
       const pct = Math.round((spent / totalIncome) * 100);
       const now = new Date();

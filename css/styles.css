@@ -5254,3 +5254,14 @@
     .ev-pick input[type="checkbox"] { -webkit-appearance: checkbox; appearance: auto; width: 20px; height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--teal); }
     .ev-pick-t { display: flex; flex-direction: column; min-width: 0; font-size: 13px; color: var(--ink); }
     .ev-pick-t small { font-size: 11px; color: var(--slate); margin-top: 2px; }
+    /* EVENTS — v7.2 closed events: badge + History record row */
+    .ev-badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 10px; background: rgba(var(--ink-rgb), .08); color: var(--slate); font-size: 10px; font-weight: 700; vertical-align: middle; }
+    .ev-rec { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 0 0 8px; border-radius: var(--r); background: var(--tealL); border: 1px solid var(--teal); cursor: pointer; }
+    .ev-rec-ic { font-size: 20px; flex-shrink: 0; }
+    .ev-rec-l { flex: 1; min-width: 0; }
+    .ev-rec-t { font-size: 14px; font-weight: 800; color: var(--ink); word-break: break-word; }
+    .ev-rec-s { font-size: 11px; color: var(--slate); margin-top: 2px; }
+    .ev-rec-r { text-align: right; flex-shrink: 0; }
+    .ev-rec-a { font-size: 14px; font-weight: 800; color: var(--ink); }
+    .ev-rec-n { font-size: 10px; color: var(--slate); margin-top: 2px; }
+    .ev-tbl tr.ev-tot td { font-weight: 800; border-top: 2px solid var(--fog); }

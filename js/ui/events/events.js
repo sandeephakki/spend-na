@@ -22,29 +22,51 @@
     }
 
     function _eventsHomeLine() {
-      const evs = _evList();
+      const evs = _evOpenList();
       const head = `<div class="sec-row" style="margin-top:4px"><span class="sec-lbl">EVENTS</span><button class="sec-lnk" onclick="APP.go('events')">All events ›</button></div>`;
+      const cm = offsetMonthStr(0), eo = _evOutflow(cm);
+      const mline = eo > 0 ? `<div class="ev-sub" style="margin:-2px 4px 8px">${esc(cm)}: regular ${fmtF(summary(cm).total)} + events ${fmtF(eo)} = ${fmtF(summary(cm).total + eo)} out</div>` : '';
       if (!evs.length) {
-        return head + `<div class="act" onclick="APP.go('events')" style="cursor:pointer"><div class="act-ic">🎉</div><div class="act-inf"><div class="act-t">Track a special event</div><div class="act-s">Functions and trips, kept out of monthly totals</div></div><div class="act-ar">›</div></div>`;
+        return head + mline + `<div class="act" onclick="APP.go('events')" style="cursor:pointer"><div class="act-ic">🎉</div><div class="act-inf"><div class="act-t">Track a special event</div><div class="act-s">Functions and trips, kept out of monthly totals</div></div><div class="act-ar">›</div></div>`;
       }
-      return head + evs.slice(0, 3).map(ev =>
-        `<div class="act" onclick="APP.evOpen('${esc(ev.id)}')" style="cursor:pointer"><div class="act-ic">${ev.type === 'trip' ? '🧳' : '🎉'}</div><div class="act-inf"><div class="act-t">${esc(ev.name)}</div><div class="act-s">${fmtF(_evTotal(ev))} · ${(ev.spends || []).length} spend${(ev.spends || []).length === 1 ? '' : 's'} · not in monthly totals</div></div><div class="act-ar">›</div></div>`
+      return head + mline + evs.slice(0, 3).map(ev =>
+        `<div class="act" onclick="APP.evOpen('${esc(ev.id)}')" style="cursor:pointer"><div class="act-ic">${_evIsTrip(ev) ? '🧳' : '🎉'}</div><div class="act-inf"><div class="act-t">${esc(ev.name)}</div><div class="act-s">${fmtF(_evTotal(ev))} · ${(ev.spends || []).length} spend${(ev.spends || []).length === 1 ? '' : 's'} · not in monthly totals</div></div><div class="act-ar">›</div></div>`
       ).join('');
     }
 
+    // Closed events as History records (called from r_history in app.js). month = where the row sits.
+    function _evClosedRecords(q) {
+      const t = String(q || '').trim().toLowerCase();
+      return _evList().filter(ev => _evClosed(ev) && (!t || ev.name.toLowerCase().includes(t)))
+        .map(ev => ({ id: ev.id, name: ev.name, month: _evCloseMonth(ev), total: _evTotal(ev), count: (ev.spends || []).length, range: _evRange(ev), split: _evIsTrip(ev) }));
+    }
+    function _evRecordCard(r) {
+      return `<div class="ev-rec" onclick="APP.evOpen('${esc(r.id)}')"><div class="ev-rec-ic">${r.split ? '🧳' : '🎉'}</div><div class="ev-rec-l"><div class="ev-rec-t">${esc(r.name)}</div><div class="ev-rec-s">Event · ${esc(r.range)} · ${r.count} spend${r.count === 1 ? '' : 's'}</div></div><div class="ev-rec-r"><div class="ev-rec-a">${fmtF(r.total)}</div><div class="ev-rec-n">not in totals</div></div></div>`;
+    }
+    function _evLocked(ev) { if (_evClosed(ev)) { toast('This event is closed. Reopen it to make changes'); return true; } return false; }
+
     Object.assign(APP, {
+      evSetFilter(f) { S.evFilter = f; this.r_events(); },
       r_events() {
-        const evs = _evList();
+        const all = _evList();
         const el = document.getElementById('evListBody');
-        if (!evs.length) {
-          el.innerHTML = `<div class="empty-state"><div style="font-size:40px">🎉</div><div class="empty-t">No events yet</div><div class="empty-s">Create one for a function or a shared trip. Its spends stay out of your monthly reports.</div><button class="ev-btn" onclick="APP.evNew()">Create event</button></div>`;
+        if (!all.length) {
+          el.innerHTML = `<div class="empty-state"><div style="font-size:40px">🎉</div><div class="empty-t">No events yet</div><div class="empty-s">Create one for a function or a trip. Its spends stay out of your monthly reports.</div><button class="ev-btn" onclick="APP.evNew()">Create event</button></div>`;
           return;
         }
-        el.innerHTML = evs.map(ev => {
+        const nOpen = all.filter(e => !_evClosed(e)).length, nClosed = all.length - nOpen;
+        const f = S.evFilter || 'open';
+        const evs = all.filter(e => f === 'all' ? true : (f === 'closed' ? _evClosed(e) : !_evClosed(e)))
+          .sort((a, b) => f === 'closed' ? String(b.closedAt || '').localeCompare(String(a.closedAt || '')) : 0);
+        const chip = (k, label) => `<div class="ev-chip${f === k ? ' on' : ''}" onclick="APP.evSetFilter('${k}')">${label}</div>`;
+        const bar = `<div class="ev-chiprow" style="margin:0 0 12px">${chip('open', 'Open (' + nOpen + ')')}${chip('closed', 'Closed (' + nClosed + ')')}${chip('all', 'All (' + all.length + ')')}</div>`;
+        const items = evs.length ? evs.map(ev => {
           const tot = _evTotal(ev), n = (ev.spends || []).length;
           const bud = ev.budget > 0 ? ` · budget ${fmtF(ev.budget)}` : '';
-          return `<div class="ins-card ev-item" onclick="APP.evOpen('${esc(ev.id)}')"><div class="ev-item-t">${ev.type === 'trip' ? '🧳 ' : ''}${esc(ev.name)}</div><div class="ev-item-amt">${fmtF(tot)}</div><div class="ev-item-s">${n} spend${n === 1 ? '' : 's'} · ${esc(_evRange(ev))}${bud}</div></div>`;
-        }).join('');
+          const badge = _evClosed(ev) ? ` <span class="ev-badge">Closed</span>` : '';
+          return `<div class="ins-card ev-item" onclick="APP.evOpen('${esc(ev.id)}')"><div class="ev-item-t">${_evIsTrip(ev) ? '🧳 ' : ''}${esc(ev.name)}${badge}</div><div class="ev-item-amt">${fmtF(tot)}</div><div class="ev-item-s">${n} spend${n === 1 ? '' : 's'} · ${esc(_evRange(ev))}${bud}</div></div>`;
+        }).join('') : `<div class="ev-sub" style="padding:14px 4px">${f === 'closed' ? 'No closed events yet. Close an event from its screen when it is finished.' : 'No open events. Tap + New to start one.'}</div>`;
+        el.innerHTML = bar + items;
       },
 
       evOpen(id) { S.eventId = id; this.go('event'); },
@@ -54,9 +76,10 @@
         const el = document.getElementById('evBody');
         if (!ev) { this.go('events'); return; }
         document.getElementById('evTitle').textContent = ev.name;
-        const trip = _evIsTrip(ev);
+        const trip = _evIsTrip(ev), closed = _evClosed(ev);
+        const hb = document.querySelector('#sEvent .shdr-action'); if (hb) hb.style.visibility = closed ? 'hidden' : '';
         const tot = _evTotal(ev), spends = _evSorted(ev), bd = _evBreakdown(ev);
-        const cands = _evCandidates(ev);
+        const cands = closed ? [] : _evCandidates(ev);
         const card = (title, body) => body ? `<div class="ins-card"><div class="ins-card-title">${title}</div>${body}</div>` : '';
         const sharp = (label, text) => `<div class="ins-sharp"><div class="ins-sharp-label">◈ ${label}</div><div class="ins-sharp-text">${text}</div></div>`;
         const counted = spends.filter(t => !_evIsPersonalSpend(t));
@@ -71,9 +94,19 @@
         }
         const candHtml = cands.length ? `<div class="ev-note"><div>${cands.length} regular spend${cands.length === 1 ? '' : 's'} tagged #${esc(_evSlug(ev.name))} (${fmtF(cands.reduce((s, t) => s + (t.amount || 0), 0))}) still count in monthly reports.</div><button class="ev-btn ev-btn-sm" onclick="APP.evMoveTagged('${esc(ev.id)}')">Move here</button></div>` : '';
         const rowSub = t => `${esc(t.date)} · ` + (trip ? `paid by ${esc(_evPayerName(ev, t))} · ${esc(_evSplitLabel(ev, t))}` : esc(_evSrcLabel(t.source))) + ((t.tags || []).length ? ' · ' + (t.tags || []).map(g => '#' + esc(g)).join(' ') : '');
-        const list = spends.length ? spends.map(t =>
-          `<div class="ev-row${_evIsPersonalSpend(t) ? ' ev-personal' : ''}" onclick="APP.evSpendMenu('${esc(ev.id)}','${esc(t.id)}')"><div class="ev-row-l"><div class="ev-row-t">${esc(t.merchant)}</div><div class="ev-row-s">${rowSub(t)}</div></div><div class="ev-row-a">${fmtF(t.amount)}</div><div class="ev-row-ed" aria-hidden="true">✎</div></div>`
-        ).join('') : `<div class="ev-sub" style="padding:8px 0">No spends yet. Tap Add spend.</div>`;
+        // event + other tag filter (the event's own tag is on every spend, so it is not offered as a filter)
+        if (S.evTagFor !== ev.id) { S.evTagFor = ev.id; S.evTagF = null; }
+        const own = _evOwnTags(ev), tc = {}, tl = {};
+        spends.forEach(t => new Set((t.tags || []).map(g => String(g).toLowerCase())).forEach(k => { if (!own.has(k)) tc[k] = (tc[k] || 0) + 1; }));
+        spends.forEach(t => (t.tags || []).forEach(g => { const k = String(g).toLowerCase(); if (!tl[k]) tl[k] = String(g); }));
+        const tagKeys = Object.keys(tc).sort((a, b) => tc[b] - tc[a]);
+        if (S.evTagF && !tagKeys.includes(S.evTagF)) S.evTagF = null;
+        const shown = S.evTagF ? spends.filter(t => (t.tags || []).some(g => String(g).toLowerCase() === S.evTagF)) : spends;
+        const shownTot = shown.reduce((x, t) => x + (_evIsPersonalSpend(t) ? 0 : (t.amount || 0)), 0);
+        const tagBar = tagKeys.length ? `<div class="ev-chiprow" style="margin:0 0 6px"><div class="ev-chip${S.evTagF ? '' : ' on'}" data-tf="">All (${spends.length})</div>${tagKeys.map(k => `<div class="ev-chip${S.evTagF === k ? ' on' : ''}" data-tf="${esc(k)}">#${esc(tl[k])} (${tc[k]})</div>`).join('')}</div>` : '';
+        const list = shown.length ? shown.map(t =>
+          `<div class="ev-row${_evIsPersonalSpend(t) ? ' ev-personal' : ''}" onclick="APP.evSpendMenu('${esc(ev.id)}','${esc(t.id)}')"><div class="ev-row-l"><div class="ev-row-t">${esc(t.merchant)}</div><div class="ev-row-s">${rowSub(t)}</div></div><div class="ev-row-a">${fmtF(t.amount)}</div>${closed ? '' : '<div class="ev-row-ed" aria-hidden="true">✎</div>'}</div>`
+        ).join('') : `<div class="ev-sub" style="padding:8px 0">${S.evTagF ? 'No spends with this tag.' : 'No spends yet. Tap Add spend.'}</div>`;
         const where = tot > 0 ? card('WHERE IT WENT', _evBars(bd.byTag, tot, k => k) + `<div class="ev-sub" style="margin-top:10px">Grouped by tag: fuel first, then the most specific tag on each spend.</div>`) : '';
         const byDay = bd.byDay.length ? card('BY DAY', _evBars(bd.byDay, tot, k => k)) : '';
 
@@ -81,66 +114,59 @@
         if (trip) {
           const c = _evSplitCalc(ev);
           paidVia = '';
-          const sign = n => n >= 0 ? `<span class="ev-pos">+${_evR(n)}</span>` : `<span class="ev-neg">-${_evR(-n)}</span>`;
+          const sign = n => Math.abs(n) < 0.5 ? '<span class="ev-sub">settled</span>' : (n >= 0 ? `<span class="ev-pos">gets ${_evR(n)}</span>` : `<span class="ev-neg">pays ${_evR(-n)}</span>`);
           const settle = c.transfers.length
             ? c.transfers.map(x => sharp('SETTLEMENT', `${esc(x.from)} pays ${esc(x.to)} ${_evR(x.amount)}`)).join('')
             : sharp('SETTLEMENT', c.shared > 0 ? 'All settled' : 'No shared spends yet');
           tripHtml = `
             ${settle}
-            ${card('WHO OWES WHAT', `<table class="ev-tbl"><tr><th>Family</th><th>Share</th><th>Paid</th><th>Balance</th></tr>${c.groups.map(g => `<tr><td>${esc(g.label)} (${g.weight})</td><td>${_evR(g.share)}</td><td>${_evR(g.paid)}</td><td>${sign(g.net)}</td></tr>`).join('')}</table>`)}
-            ${card('BY PERSON', `<table class="ev-tbl"><tr><th>Person</th><th>Weight</th><th>Share</th><th>Paid</th></tr>${c.people.map(p => `<tr><td>${esc(p.name)}</td><td>${p.weight}</td><td>${_evR(p.share)}</td><td>${_evR(p.paid)}</td></tr>`).join('')}</table>${c.personal > 0 ? `<div class="ev-sub" style="margin-top:10px">Personal spends of ${_evR(c.personal)} are recorded but not shared.</div>` : ''}`)}`;
+            ${card('WHO OWES WHAT', `<table class="ev-tbl"><tr><th>Person</th><th>Share</th><th>Paid</th><th>Balance</th></tr>${c.people.map(p => `<tr><td>${esc(p.name)}</td><td>${_evR(p.share)}</td><td>${_evR(p.paid)}</td><td>${sign(p.net)}</td></tr>`).join('')}</table><div class="ev-sub" style="margin-top:10px">Everyone shares equally.${c.personal > 0 ? ' Personal spends of ' + _evR(c.personal) + ' are recorded but not shared.' : ''}</div>`)}`;
         }
         el.innerHTML = `
           <div class="ins-card ev-hero">
             <div class="ins-card-title">${trip ? 'TOTAL SHARED COST' : 'TOTAL SPENT'}</div>
             <div class="ev-total">${fmtF(tot)}</div>
-            <div class="ev-sub">${esc(_evRange(ev))}</div>
+            <div class="ev-sub">${esc(_evRange(ev))} · tag #${esc(_evTagOf(ev))}</div>
             ${budgetBar}
-            <div class="ev-sub" style="margin-top:10px">Kept apart: not counted in monthly totals, limits or Insights.</div>
+            <div class="ev-sub" style="margin-top:10px">Not in monthly totals, limits or Insights. It does reduce your account balance.</div>
           </div>
           <div class="ins-stat-row">
             <div class="ins-stat"><div class="ins-stat-val">${counted.length}</div><div class="ins-stat-lbl">Spends</div><div class="ins-stat-sub" style="color:var(--teal)">${spends.length - counted.length ? (spends.length - counted.length) + ' personal' : 'all counted'}</div></div>
             ${tile2}
           </div>
-          <button class="ev-btn" style="width:100%" onclick="APP.evAddSpend('${esc(ev.id)}')">+ Add spend</button>
-          <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.evPickRegular('${esc(ev.id)}')">From monthly spends</button>${trip ? `<button class="ev-btn ev-btn-ghost" onclick="APP.evPeople('${esc(ev.id)}')">People & weights</button>` : ''}</div>
+          ${closed ? `<div class="ins-sharp"><div class="ins-sharp-label">◈ CLOSED</div><div class="ins-sharp-text">Closed ${esc(_evFmtISO(String(ev.closedAt || '').slice(0, 10)))}. It sits in History as an event record.</div></div><button class="ev-btn" style="width:100%" onclick="APP.evReopen('${esc(ev.id)}')">Reopen event</button>` : `<button class="ev-btn" style="width:100%" onclick="APP.evAddSpend('${esc(ev.id)}')">+ Add spend</button>
+          <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.evPickRegular('${esc(ev.id)}')">From monthly spends</button><button class="ev-btn ev-btn-ghost" onclick="APP.evPeople('${esc(ev.id)}')">${trip ? 'People (' + ev.people.length + ')' : 'Split with others'}</button></div>`}
           <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.evShare('${esc(ev.id)}')">Share report</button><button class="ev-btn ev-btn-ghost" onclick="APP.evPrint()">Print / PDF</button></div>
           ${candHtml}
           ${tripHtml}
           ${this._evFuelCard(ev)}
+          ${this._evPeriodCard(ev)}
           ${where}
           ${byDay}
           ${paidVia}
           ${!trip && !bd.byDay.length && bd.byMonth.length > 1 ? card('BY MONTH', _evBars(bd.byMonth, tot, k => k)) : ''}
-          <div class="ins-card" style="padding-top:14px;padding-bottom:6px"><div class="ins-card-title">${trip ? 'LEDGER' : 'ALL SPENDS'} · TAP TO EDIT</div>${list}</div>
+          <div class="ins-card" style="padding-top:14px;padding-bottom:6px"><div class="ins-card-title">${trip ? 'LEDGER' : 'ALL SPENDS'}${closed ? '' : ' · TAP TO EDIT'}</div>${tagBar}${S.evTagF ? `<div class="ev-sub" style="margin:2px 0 4px">#${esc(_evTagOf(ev))} + #${esc(tl[S.evTagF])}: ${fmtF(shownTot)}</div>` : ''}${list}</div>
+          ${closed ? '' : `<button class="ev-btn ev-btn-ghost ev-noprint" style="width:100%;margin:6px 0 0" onclick="APP.evClose('${esc(ev.id)}')">Close event</button>`}
           <button class="ev-btn ev-btn-danger ev-noprint" onclick="APP.evDelete('${esc(ev.id)}')">Delete event</button>`;
+        el.querySelectorAll('[data-tf]').forEach(c => { c.onclick = () => APP.evTagFilter(c.dataset.tf); });
       },
 
-      evAddSpend(id) { S._addEventPre = id; this.go('add'); },
+      evAddSpend(id) { const ev = _evById(id); if (!ev || _evLocked(ev)) return; S._addEventPre = id; this.go('add'); },
 
       // ── create / edit ──
-      _evPickType(t) {
-        S._evType = t;
-        document.querySelectorAll('#evTypeRow .ev-chip').forEach(c => c.classList.toggle('on', c.dataset.t === t));
-        const g = document.getElementById('evGroups'); if (g) g.style.display = t === 'trip' ? '' : 'none';
-      },
       _evForm(ev) {
         const bud = ev && ev.budget > 0 ? fmtINR(ev.budget) : '';
-        const trip = ev ? ev.type === 'trip' : false;
-        S._evType = trip ? 'trip' : 'personal';
-        const gl = (ev && ev.groups) || { a: 'My family', b: 'Cousin family' };
         safeModal(ev ? 'Edit event' : 'New event',
           `<label class="s-lbl" for="evNm">NAME</label><input class="s-in" id="evNm" type="text" inputmode="text" maxlength="60" placeholder="e.g. Gujarat road trip" value="${esc(ev ? ev.name : '')}">
-           ${ev ? '' : `<span class="s-lbl">TYPE</span><div id="evTypeRow" style="display:flex;gap:6px;margin-bottom:6px"><div class="ev-chip on" data-t="personal" onclick="APP._evPickType('personal')">Personal event</div><div class="ev-chip" data-t="trip" onclick="APP._evPickType('trip')">Shared trip (split)</div></div>`}
-           <div id="evGroups" style="display:${trip ? '' : 'none'}"><label class="s-lbl" for="evGa">YOUR FAMILY NAME</label><input class="s-in" id="evGa" type="text" maxlength="30" value="${esc(gl.a)}"><label class="s-lbl" for="evGb">OTHER FAMILY NAME</label><input class="s-in" id="evGb" type="text" maxlength="30" value="${esc(gl.b)}"></div>
            <label class="s-lbl" for="evBud">BUDGET (OPTIONAL)</label><input class="s-in" id="evBud" type="text" inputmode="decimal" placeholder="e.g. 5,00,000" value="${esc(bud)}">
            <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label class="s-lbl" for="evSd">START DATE</label><input class="s-in" id="evSd" type="date" value="${esc(ev && ev.startDate || '')}"></div><div style="flex:1;min-width:0"><label class="s-lbl" for="evEd">END DATE</label><input class="s-in" id="evEd" type="date" value="${esc(ev && ev.endDate || '')}"></div></div>
-           <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label class="s-lbl" for="evO1">START ODOMETER (KM)</label><input class="s-in" id="evO1" type="text" inputmode="decimal" maxlength="8" value="${esc(ev && ev.startOdo > 0 ? String(ev.startOdo) : '')}"></div><div style="flex:1;min-width:0"><label class="s-lbl" for="evO2">END ODOMETER (KM)</label><input class="s-in" id="evO2" type="text" inputmode="decimal" maxlength="8" value="${esc(ev && ev.endOdo > 0 ? String(ev.endOdo) : '')}"></div></div>`,
+           <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label class="s-lbl" for="evO1">START ODOMETER (KM)</label><input class="s-in" id="evO1" type="text" inputmode="decimal" maxlength="8" value="${esc(ev && ev.startOdo > 0 ? String(ev.startOdo) : '')}"></div><div style="flex:1;min-width:0"><label class="s-lbl" for="evO2">END ODOMETER (KM)</label><input class="s-in" id="evO2" type="text" inputmode="decimal" maxlength="8" value="${esc(ev && ev.endOdo > 0 ? String(ev.endOdo) : '')}"></div></div>
+           ${ev ? '' : '<div class="ev-sub" style="margin-top:10px">Need to split the cost with others? Open the event and tap Split with others.</div>'}`,
           [{ l: 'Cancel', c: 'mb-nil', a: () => this.cm() },
            { l: 'Save', c: 'mb-ok', a: () => this.evSaveForm(ev ? ev.id : null) }]);
       },
       evNew() { this._evForm(null); },
-      evEdit(id) { const ev = _evById(id); if (ev) this._evForm(ev); },
+      evEdit(id) { const ev = _evById(id); if (ev && !_evLocked(ev)) this._evForm(ev); },
 
       evSaveForm(id) {
         const name = (document.getElementById('evNm')?.value || '').trim();
@@ -153,56 +179,47 @@
         if (sd && ed && ed < sd) { toast('End date is before start date'); return; }
         const o1 = parseFloat(document.getElementById('evO1')?.value) || 0, o2 = parseFloat(document.getElementById('evO2')?.value) || 0;
         if (o1 < 0 || o2 < 0 || (o1 > 0 && o2 > 0 && o2 <= o1)) { toast('End odometer must be above start'); return; }
-        const ga = (document.getElementById('evGa')?.value || '').trim() || 'My family';
-        const gb = (document.getElementById('evGb')?.value || '').trim() || 'Other family';
         let ev;
         if (id) {
-          ev = _evById(id); ev.name = name; ev.budget = budget; ev.startDate = sd; ev.endDate = ed; ev.startOdo = o1; ev.endOdo = o2;
-          if (ev.type === 'trip') ev.groups = { a: ga, b: gb };
+          ev = _evById(id); if (!ev.tag) ev.tag = _evTagOf(ev); /* freeze the tag before a rename */ ev.name = name; ev.budget = budget; ev.startDate = sd; ev.endDate = ed; ev.startOdo = o1; ev.endOdo = o2;
         } else {
-          const trip = S._evType === 'trip';
-          ev = { id: _evMkId(), name, type: trip ? 'trip' : 'personal', budget, created: new Date().toISOString(), spends: [], startDate: sd, endDate: ed, startOdo: o1, endOdo: o2 };
-          if (trip) { ev.people = _evPeopleDefault(); ev.groups = { a: ga, b: gb }; }
+          ev = { id: _evMkId(), name, type: 'personal', budget, created: new Date().toISOString(), spends: [], startDate: sd, endDate: ed, startOdo: o1, endOdo: o2, tag: _evUniqueTag(name) };
+          recordTagUsage(ev.tag);
           D.events.unshift(ev);
         }
         _commitSave();
         this.cm();
         S.eventId = ev.id;
         if (!id && _evCandidates(ev).length) { this.evMoveTagged(ev.id); return; }
-        if (!id && ev.type === 'trip') { this.go('event'); setTimeout(() => this.evPeople(ev.id), 150); return; }
         this.go('event');
       },
 
-      // ── people & weights (trip) ──
+      // ── people (equal split) ──
       _evReadPeople() {
-        const rows = [...document.querySelectorAll('#evPeopleBox .ev-prow')];
-        S._evDraft = rows.map(r => ({ id: r.dataset.id, group: r.dataset.g, name: r.querySelector('[data-pn]').value, weight: r.querySelector('[data-pw]').value }));
+        S._evDraft = [...document.querySelectorAll('#evPeopleBox .ev-prow')].map(r => ({ id: r.dataset.id, name: r.querySelector('[data-pn]').value }));
       },
       evPeople(id) {
-        const ev = _evById(id); if (!ev || !_evIsTrip(ev)) return;
-        S._evDraft = ev.people.map(p => ({ ...p }));
+        const ev = _evById(id); if (!ev || _evLocked(ev)) return;
+        S._evDraft = (ev.people && ev.people.length) ? ev.people.map(p => ({ id: p.id, name: p.name })) : _evPeopleDefault();
         this._evPeopleModal(ev);
       },
       _evPeopleModal(ev) {
         const d = S._evDraft;
-        const grp = (k) => `<div class="s-lbl" style="margin-top:12px">${esc((ev.groups || {})[k] || k).toUpperCase()}</div>` +
-          d.filter(p => p.group === k).map(p => `<div class="ev-prow" data-id="${esc(p.id)}" data-g="${esc(p.group)}"><input class="s-in" data-pn type="text" maxlength="30" value="${esc(p.name)}" aria-label="Name"><input class="s-in" data-pw type="text" inputmode="decimal" maxlength="5" value="${esc(String(p.weight))}" aria-label="Share weight"><button class="ev-x" onclick="APP._evDelPerson('${esc(ev.id)}','${esc(p.id)}')" aria-label="Remove">✕</button></div>`).join('') +
-          `<button class="sec-lnk" style="margin:4px 0 0" onclick="APP._evAddPerson('${esc(ev.id)}','${k}')">+ Add person</button>`;
-        safeModal('People & weights',
-          `<div class="ev-sub">Weight = share of cost. Adult 1, kid 0.5. Change any number.</div><div id="evPeopleBox">${grp('a')}${grp('b')}</div>`,
+        safeModal(d.length >= 2 ? 'People' : 'Split with others',
+          `<div class="ev-sub">Add everyone who shares the cost, including you. Everyone pays an equal share. Fewer than 2 people means no split.</div>
+           <div id="evPeopleBox" style="margin-top:12px">${d.map(p => `<div class="ev-prow" data-id="${esc(p.id)}"><input class="s-in" data-pn type="text" maxlength="30" value="${esc(p.name)}" aria-label="Name"><button class="ev-x" onclick="APP._evDelPerson('${esc(ev.id)}','${esc(p.id)}')" aria-label="Remove">✕</button></div>`).join('')}</div>
+           <button class="sec-lnk" style="margin:4px 0 0" onclick="APP._evAddPerson('${esc(ev.id)}')">+ Add person</button>
+           ${(ev.people && ev.people.length) ? `<div style="margin-top:14px"><button class="sec-lnk" style="color:var(--err)" onclick="APP.evTrackAlone('${esc(ev.id)}')">Track alone (turn split off)</button></div>` : ''}`,
           [{ l: 'Cancel', c: 'mb-nil', a: () => this.cm() }, { l: 'Save', c: 'mb-ok', a: () => this._evSavePeople(ev.id) }]);
       },
-      _evAddPerson(id, g) {
+      _evAddPerson(id) {
         const ev = _evById(id); this._evReadPeople();
-        const n = S._evDraft.filter(p => p.group === g).length + 1;
-        S._evDraft.push({ id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), group: g, name: g === 'a' ? 'Member ' + n : 'Guest ' + n, weight: '1' });
+        S._evDraft.push({ id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), name: 'Person ' + (S._evDraft.length + 1) });
         this._evPeopleModal(ev);
       },
       _evDelPerson(id, pid) {
         const ev = _evById(id); this._evReadPeople();
-        const used = (ev.spends || []).some(t => t.paidBy === pid || (Array.isArray(t.split) && t.split.includes(pid)));
-        if (used) { toast('This person is used in spends. Set weight small or edit those spends first.'); return; }
-        if (S._evDraft.length <= 1) return;
+        if (S._evDraft.length <= 1) { toast('Keep at least yourself'); return; }
         S._evDraft = S._evDraft.filter(p => p.id !== pid);
         this._evPeopleModal(ev);
       },
@@ -210,13 +227,30 @@
         const ev = _evById(id); this._evReadPeople();
         const out = [];
         for (const p of S._evDraft) {
-          const name = String(p.name || '').trim(), w = parseFloat(String(p.weight).replace(',', '.'));
+          const name = String(p.name || '').trim();
           if (!name) { toast('Every person needs a name'); return; }
-          if (!(w > 0) || w > 10) { toast('Weight must be above 0 (e.g. 1 or 0.5)'); return; }
-          out.push({ id: p.id, group: p.group, name, weight: Math.round(w * 100) / 100 });
+          out.push({ id: p.id, name });
         }
-        if (!out.some(p => p.group === 'a') || !out.some(p => p.group === 'b')) { toast('Keep at least one person in each family'); return; }
-        ev.people = out; _commitSave('People saved'); this.cm(); this.r_event();
+        const names = out.map(p => p.name.toLowerCase());
+        if (new Set(names).size !== names.length) { toast('Two people have the same name'); return; }
+        const keep = new Set(out.map(p => p.id));
+        if (out.length < 2) { ev.people = out; _evSplitClear(ev); delete ev.groups; _commitSave('Split turned off'); this.cm(); this.r_event(); return; }
+        // spends that referenced someone who was removed: payer becomes the first person, share list drops them
+        let moved = 0;
+        (ev.spends || []).forEach(t => {
+          if (!keep.has(t.paidBy)) { t.paidBy = out[0].id; moved++; }
+          if (Array.isArray(t.split)) { const f = t.split.filter(x => keep.has(x)); t.split = f.length ? f : 'all'; }
+          if (t.split === undefined) t.split = 'all';
+        });
+        if (ev.lastPaidBy && !keep.has(ev.lastPaidBy)) delete ev.lastPaidBy;
+        ev.people = out; delete ev.groups;
+        _commitSave(moved ? `People saved. ${moved} spend${moved === 1 ? '' : 's'} paid by a removed person now show ${out[0].name} as payer` : 'People saved'); this.cm(); this.r_event();
+      },
+      evTrackAlone(id) {
+        const ev = _evById(id); if (!ev) return;
+        userModal('Turn split off?', `"${ev.name}" will be tracked as one person. Who-paid and shared-by details on its spends are cleared, and personal spends count in the total again. Amounts stay.`,
+          [{ l: 'Cancel', c: 'mb-nil', a: () => this.cm() },
+           { l: 'Track alone', c: 'mb-ok', a: () => { ev.people = []; delete ev.groups; _evSplitClear(ev); _commitSave('Split turned off'); this.cm(); this.r_event(); } }]);
       },
 
       // ── report share / print ──
@@ -245,7 +279,7 @@
       },
 
       evSpendMenu(evId, spendId) {
-        const ev = _evById(evId); if (!ev) return;
+        const ev = _evById(evId); if (!ev || _evLocked(ev)) return;
         const t = (ev.spends || []).find(s => s.id === spendId); if (!t) return;
         const trip = _evIsTrip(ev);
         const d = new Date(_evSpendTime(t)), iso = isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -262,7 +296,7 @@
            <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label class="s-lbl" for="evAm">AMOUNT (₹)</label><input class="s-in" id="evAm" type="text" inputmode="decimal" maxlength="12" value="${esc(String(t.amount || ''))}"></div><div style="flex:1;min-width:0"><label class="s-lbl" for="evDt">DATE</label><input class="s-in" id="evDt" type="date" value="${esc(iso)}"></div></div>
            <label class="s-lbl" for="evSr">PAID VIA</label><select class="s-in" id="evSr">${SRCS.map(x => `<option value="${esc(x.k)}"${x.k === t.source ? ' selected' : ''}>${esc(x.l)}</option>`).join('')}</select>
            <label class="s-lbl" for="evTg">TAGS (COMMA SEPARATED)</label><input class="s-in" id="evTg" type="text" inputmode="text" maxlength="80" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc((t.tags || []).join(', '))}">
-           <div class="ev-sub" style="margin-top:4px">Tag it fuel to add litres and odometer.</div>
+           <div class="ev-sub" style="margin-top:4px">#${esc(_evTagOf(ev))} is the event tag and stays on every spend. Tag it fuel to add litres and odometer.</div>
            ${fuelUi}
            ${tripUi}`,
           [{ l: 'Delete', c: 'mb-nil', a: () => { ev.spends = ev.spends.filter(s => s.id !== spendId); _commitSave('Spend deleted'); this.cm(); this.r_event(); } },
@@ -275,7 +309,7 @@
               if (/^\d{4}-\d{2}-\d{2}$/.test(dv || '')) { const pk = _parseISODate(dv); t.date = pk.date; t.month = pk.month; } // native date input = exact ISO
               t.amount = amt; t.merchant = desc; t.source = document.getElementById('evSr')?.value || t.source;
               const tags = [...new Set((document.getElementById('evTg')?.value || '').split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean))].slice(0, 8);
-              t.tags = tags; tags.forEach(g => recordTagUsage(g));
+              t.tags = tags; _evTagEnsure(ev, t); t.tags.forEach(g => recordTagUsage(g));
               if (document.getElementById('evFo')) {
                 const od = parseFloat(document.getElementById('evFo').value), lt = parseFloat(document.getElementById('evFl').value);
                 if (od > 0) t.odo = Math.round(od); else delete t.odo;
@@ -303,7 +337,7 @@
         _commitSave();
       },
       hMoveToEvent(txId, evId) {
-        const ev = _evById(evId), t = (D.transactions || []).find(x => x.id === txId); if (!ev || !t) return;
+        const ev = _evById(evId), t = (D.transactions || []).find(x => x.id === txId); if (!ev || !t || _evLocked(ev)) return;
         userModal('Move to event?', `"${t.merchant}" (${fmtF(t.amount)}) will leave monthly reports, History and Insights and live only in "${ev.name}". You can move it back from the event.`,
           [{ l: 'Cancel', c: 'mb-nil', a: () => this.cm() },
            { l: 'Move', c: 'mb-ok', a: () => {
@@ -313,7 +347,7 @@
             } }]);
       },
       evPickRegular(evId) {
-        const ev = _evById(evId); if (!ev) return;
+        const ev = _evById(evId); if (!ev || _evLocked(ev)) return;
         const list = (D.transactions || []).slice(0, 120);
         if (!list.length) { toast('No monthly spends to move'); return; }
         safeModal('Move from monthly spends',
@@ -334,6 +368,29 @@
         document.querySelectorAll('#evPickList .ev-pick').forEach(r => { r.style.display = !q || r.dataset.q.includes(q) ? '' : 'none'; });
       },
 
+      evTagFilter(k) { S.evTagF = (S.evTagF === k || !k) ? null : k; this.r_event(); },
+      _evPeriodCard(ev) {
+        const ps = _evPeriodSummary(ev); if (!ps.rows.length) return '';
+        const rows = ps.rows.map(r => `<tr><td>${esc(r.month)}</td><td>${_evR(r.regular)}</td><td>${_evR(r.event)}</td><td>${_evR(r.together)}</td></tr>`).join('');
+        const tot = ps.rows.length > 1 ? `<tr class="ev-tot"><td>Total</td><td>${_evR(ps.regular)}</td><td>${_evR(ps.event)}</td><td>${_evR(ps.together)}</td></tr>` : '';
+        return `<div class="ins-card"><div class="ins-card-title">WITH YOUR MONTHLY SPENDING</div><table class="ev-tbl"><tr><th>Month</th><th>Monthly</th><th>Event</th><th>Together</th></tr>${rows}${tot}</table><div class="ev-sub" style="margin-top:10px">Monthly = your regular spends in those months (what limits and Insights use). Event = ${ps.split ? 'what you paid' : 'this event'}. Together is what left your account.${ps.split && Math.abs(ps.cost - ps.event) > 0.5 ? ' Whole event cost: ' + _evR(ps.cost) + '.' : ''}</div></div>`;
+      },
+      evClose(id) {
+        const ev = _evById(id); if (!ev || _evClosed(ev)) return;
+        const ps = _evPeriodSummary(ev);
+        userModal('Close event?', `"${ev.name}" (${(ev.spends || []).length} spends): event ${_evR(ps.event)}, monthly ${_evR(ps.regular)}, together ${_evR(ps.together)}. It will be locked and shown in History as an event record. Nothing is deleted, and you can reopen it any time. It will no longer appear when adding spends.`,
+          [{ l: 'Cancel', c: 'mb-nil', a: () => this.cm() },
+           { l: 'Close event', c: 'mb-ok', a: () => { ev.status = 'closed'; ev.closedAt = new Date().toISOString(); _commitSave('Event closed'); this._evHistRefresh(); this.cm(); this.r_event(); const sb = document.querySelector('#sEvent .scr-body'); if (sb) sb.scrollTop = 0; } }]);
+      },
+      evReopen(id) {
+        const ev = _evById(id); if (!ev) return;
+        ev.status = 'open'; delete ev.closedAt; _commitSave('Event reopened'); this._evHistRefresh(); this.r_event(); const sb = document.querySelector('#sEvent .scr-body'); if (sb) sb.scrollTop = 0;
+      },
+      // History keeps its filter bar between visits: rebuild it so the Events pill appears / goes away
+      _evHistRefresh() {
+        const fb = document.getElementById('fBar'); if (fb) fb.innerHTML = '';
+        if (S.histF === 'events' && !_evList().some(_evClosed)) S.histF = null;
+      },
       evDelete(id) {
         const ev = _evById(id); if (!ev) return;
         const n = (ev.spends || []).length;
@@ -353,13 +410,17 @@
       renderAddEventChips() {
         const row = document.getElementById('addEventSec'), el = document.getElementById('addEventChips');
         if (!row || !el) return;
-        const evs = _evList();
+        const evs = _evOpenList();
         row.style.display = evs.length ? '' : 'none';
         const chip = (id, label) => {
           const on = (S.addEvent || null) === id;
           return `<div data-ev="${esc(id || '')}" class="ev-chip${on ? ' on' : ''}">${esc(label)}</div>`;
         };
         el.innerHTML = chip(null, 'None') + evs.map(e => chip(e.id, e.name)).join('');
+        const selEv = S.addEvent ? _evById(S.addEvent) : null;
+        let note = document.getElementById('addEventTagNote');
+        if (!note) { note = document.createElement('div'); note.id = 'addEventTagNote'; note.className = 'ev-sub'; el.parentNode.insertBefore(note, el.nextSibling); }
+        note.textContent = selEv ? 'This spend gets the tag #' + _evTagOf(selEv) + ' automatically.' : '';
         el.onclick = (e) => { const c = e.target.closest('[data-ev]'); if (c) APP.selAddEvent(c.dataset.ev || null); };
         this._renderTripOpts();
         this._renderFuelOpts();
@@ -385,6 +446,7 @@
       },
       // ── place a new spend into the selected event (shared by manual + Smart Add) ──
       _evPlace(txn) {
+        { const e0 = S.addEvent ? _evById(S.addEvent) : null; if (e0) { _evTagEnsure(e0, txn); recordTagUsage(_evTagOf(e0)); } }
         this._fuelApply(txn); // vehicle / odometer / litres apply to monthly AND event spends
         const ev = S.addEvent ? _evById(S.addEvent) : null;
         if (!ev) return null;

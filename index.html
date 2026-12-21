@@ -40,8 +40,8 @@
                   reference icon paths either, it only precaches './')
   HOST:           GitHub Pages — git push = deployed
   SCHEMA_VERSION: 2
-  SW_CACHE:       sn-v32
-  APP_VER (SW):   6.20 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
+  SW_CACHE:       sn-v35
+  APP_VER (SW):   6.23 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
   LS_KEY:         sn_v4
 
 ════════════════════════════════════════════════════════════════
@@ -104,10 +104,10 @@
   Event (v7.2):  { id e_{ts}_{rand}, name, type 'personal'|'trip', budget number|0, created ISO,
                    spends: Transaction[],
                    optional: startDate/endDate 'YYYY-MM-DD', startOdo/endOdo (km)
-                   trip only: people:[{id,name,group 'a'|'b',weight}], groups:{a,b} labels, lastPaidBy }
-                 Trip spend adds: paidBy (person id), split ('all' | 'personal' | [personIds]).
-                 Share = amount x weight / sum(weights of participants). 'personal' = recorded, excluded
-                 from totals and split. Settlement is between the two groups (_evSplitCalc).  — spends use the EXACT Transaction shape.
+                   optional split: people:[{id,name}]  (>= 2 people = split mode; older data may carry group/weight, ignored)
+                 Split spend adds: paidBy (person id), split ('all' | 'personal' | [personIds]).
+                 Share = amount / number of people it is shared by (EQUAL). 'personal' = recorded, excluded
+                 from totals and split. Settlement is person to person, debtors pay creditors (_evSplitCalc).
                  Lives in D.events, NEVER in D.transactions: that separation is what keeps
                  event money out of summary(), limits, Insights, forecast, streak, History,
                  Normalize and merchant matching with zero changes to any of them.
@@ -658,9 +658,28 @@
   events-theme  v7.2: event screens reuse native blocks (.ins-card + .ins-card-title, .ins-stat-row, .ins-sharp). Body is
                 .scr-body--padded so '#evBody .ins-card{margin:0}' is required (same fix as #insightsBody) or cards inset 32px.
   events-ui     v7.2: global reset sets input{appearance:none}; checkboxes need .ev-chk input rule or they vanish.
-  events-trip   v7.2: event spends need no bucket (saveManual stores 'necessary' if none picked). _evMoveOut
-                strips paidBy/split so a moved-back spend is a plain Transaction. People in use by a spend
-                cannot be removed. Print uses window.print() + @media print in styles.css.
+  events-acct   v7.2: TWO different numbers. summary(month) = MONTHLY TOTAL (limits, buckets, Insights, forecast) and never
+                includes events. _acctSpent(month) = summary + _evOutflow(month) = ACCOUNT AMOUNT, used by Sources balance,
+                Home source indicator, carry-forward and _getPaydayInfo. In split mode only spends paid by people[0] (you)
+                leave your account; reimbursements are income you add in Sources. If you add a new balance feature, use
+                _acctSpent, not summary().total.
+  events-tag    v7.2: every event owns one unique tag (ev.tag, frozen at creation so a rename never breaks it; _evTagOf,
+                _evUniqueTag adds -2, -3 on collision). _evTagEnsure puts it on every spend that enters the event (add form,
+                Smart Add, move-in, edit save). Event screen filters: tag chips = event + other tag (S.evTagF).
+                _evPeriodSummary gives monthly + event + together per month the event touched (event card, close dialog, share text).
+  events-closed v7.2: ev.status 'open' (absent = open) | 'closed', ev.closedAt. Closed = locked (every mutating handler
+                calls _evLocked), hidden from Add Spend chips / History 'Move to event' chips / Home line, and shown in
+                History as ONE display-only record row per event (_evClosedRecords/_evRecordCard, hooked into r_history).
+                Record sits in the month of endDate, else last spend (_evCloseMonth); it is never added to month or year
+                totals; 'Events' pill in fBar (S.histF==='events') shows only records; bucket/tag filters hide them;
+                search matches the name. Events list has Open/Closed/All filter (S.evFilter). Reopen reverses everything.
+                Fuel from closed events still counts on the Fuel screen. Do NOT call r_history twice in a row from code:
+                it re-adds pill listeners (existing behaviour) and the pill then toggles twice.
+  events-split  v7.2: _evIsTrip(ev) means split mode = people.length >= 2. Fewer people (or 'Track alone') clears
+                paidBy/split from every spend via _evSplitClear, so 'personal' flags never hide spends in a plain event.
+                Removing a person re-points their paid spends to the first person. Event spends need no bucket
+                (saveManual stores 'necessary' if none picked). _evMoveOut strips paidBy/split. People in use are
+                not blocked. Print uses window.print() + @media print in styles.css.
   events-tag    v7.2: creating an event offers to move regular spends tagged #<event-slug> into it
                 (_evCandidates). Rows of 'WHERE IT WENT' use the first tag that is not the event's own tag.
   histSort      S.histSort default 'date' — guard with if(!S.histSort) in r_history(); setHistSort() method required

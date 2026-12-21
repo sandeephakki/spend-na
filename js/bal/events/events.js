@@ -16,7 +16,9 @@
     function _evSlug(name) { return String(name || '').trim().toLowerCase().replace(/\s+/g, '-'); }
     function _evIsPersonalSpend(t) { return t && t.split === 'personal'; }
     function _evTotal(ev) { return ((ev && ev.spends) || []).reduce((s, t) => s + (_evIsPersonalSpend(t) ? 0 : (t.amount || 0)), 0); }
-    function _evIsTrip(ev) { return !!ev && ev.type === 'trip' && Array.isArray(ev.people) && ev.people.length > 0; }
+    // Split mode = the event has 2 or more people. With 0 or 1 person it is a plain event (no payer/split fields).
+    function _evIsTrip(ev) { return !!ev && Array.isArray(ev.people) && ev.people.length >= 2; }
+    function _evSplitClear(ev) { (ev.spends || []).forEach(t => { delete t.paidBy; delete t.split; }); delete ev.lastPaidBy; }
 
     // Real calendar time of a spend: its picked date + year from its month key.
     // timestamp is entry time, which can differ (spend logged days later).
@@ -29,11 +31,12 @@
 
     // Regular transactions tagged with the event's name (#upanayana for "Upanayana").
     function _evCandidates(ev) {
-      const keys = new Set([_evSlug(ev.name), String(ev.name || '').trim().toLowerCase().replace(/\s+/g, '')]);
+      const keys = _evOwnTags(ev);
       return (D.transactions || []).filter(t => (t.tags || []).some(g => keys.has(String(g).toLowerCase())));
     }
 
     function _evMoveIn(ev, txns) {
+      txns.forEach(t => _evTagEnsure(ev, t));
       const ids = new Set(txns.map(t => t.id));
       D.transactions = (D.transactions || []).filter(t => !ids.has(t.id));
       ev.spends = [...txns, ...(ev.spends || [])];
@@ -53,7 +56,7 @@
     // Priority: the parent tag 'fuel'; else the MOST SPECIFIC tag, i.e. the one used on the
     // fewest spends of this event (generic tags like Travel lose to hall, innova, Food);
     // the event's own tag is ignored. Untagged -> 'Other'. Each spend lands in one row.
-    function _evOwnTags(ev) { return new Set([_evSlug(ev.name), String(ev.name || '').trim().toLowerCase().replace(/\s+/g, '')]); }
+    function _evOwnTags(ev) { return new Set([_evSlug(ev.name), String(ev.name || '').trim().toLowerCase().replace(/\s+/g, ''), String(ev.tag || '').toLowerCase()].filter(Boolean)); }
     function _evHasFuelTag(t) { return (t.tags || []).some(g => String(g).toLowerCase() === 'fuel'); }
     // Tags are matched case-insensitively (Fuel = fuel); the first-seen casing is the label.
     function _evTagFreq(ev) {
@@ -111,26 +114,17 @@
     }
 
 
-    // ── v7.2 trip split ───────────────────────────────────────────
-    // ev.people: [{id,name,group:'a'|'b',weight}]  ev.groups: {a:'My family', b:'Cousin family'}
+    // ── v7.2 split (equal shares) ─────────────────────────────────
+    // ev.people: [{id,name}]  (older data may also carry group/weight: ignored, everyone counts once)
     // spend.paidBy: person id.  spend.split: 'all' (or absent) | 'personal' | [personIds]
-    // A spend's amount is divided among its participants by weight (adult 1, kid 0.5).
+    // A spend's amount is divided EQUALLY among the people it is shared by.
     // 'personal' spends are recorded but excluded from totals and the split.
-    function _evPeopleDefault() {
-      return [
-        { id: 'p1', name: 'You', group: 'a', weight: 1 },
-        { id: 'p2', name: 'Spouse', group: 'a', weight: 1 },
-        { id: 'p3', name: 'Kid 1', group: 'a', weight: 0.5 },
-        { id: 'p4', name: 'Kid 2', group: 'a', weight: 0.5 },
-        { id: 'p5', name: 'Cousin', group: 'b', weight: 1 },
-        { id: 'p6', name: "Cousin's kid", group: 'b', weight: 0.5 },
-      ];
-    }
+    function _evPeopleDefault() { return [{ id: 'p1', name: 'You' }]; }
 
     function _evSplitCalc(ev) {
       const people = (ev && ev.people) || [];
       const by = {};
-      people.forEach(p => { by[p.id] = { ...p, paid: 0, share: 0, net: 0 }; });
+      people.forEach(p => { by[p.id] = { id: p.id, name: p.name, paid: 0, share: 0, net: 0 }; });
       let shared = 0, personal = 0, count = 0;
       ((ev && ev.spends) || []).forEach(t => {
         const a = t.amount || 0;
@@ -139,31 +133,22 @@
         if (by[t.paidBy]) by[t.paidBy].paid += a;
         let part = Array.isArray(t.split) ? people.filter(p => t.split.includes(p.id)) : people;
         if (!part.length) part = people;
-        const W = part.reduce((x, p) => x + (+p.weight || 0), 0) || part.length;
-        part.forEach(p => { by[p.id].share += a * ((+p.weight || 0) || 1) / W; });
+        part.forEach(p => { by[p.id].share += a / part.length; });
       });
       const plist = people.map(p => { const r = by[p.id]; r.net = r.paid - r.share; return r; });
-      const gl = (ev && ev.groups) || {};
-      const gmap = {};
-      plist.forEach(r => {
-        const g = gmap[r.group] = gmap[r.group] || { key: r.group, label: gl[r.group] || r.group, paid: 0, share: 0, net: 0, weight: 0, heads: 0 };
-        g.paid += r.paid; g.share += r.share; g.weight += (+r.weight || 0); g.heads++;
-      });
-      const groups = Object.values(gmap);
-      groups.forEach(g => { g.net = g.paid - g.share; });
-      // settlement between groups: debtors pay creditors, largest first
-      const cr = groups.filter(g => g.net > 0.5).map(g => ({ g, left: g.net })).sort((x, y) => y.left - x.left);
-      const db = groups.filter(g => g.net < -0.5).map(g => ({ g, left: -g.net })).sort((x, y) => y.left - x.left);
+      // settlement: debtors pay creditors, largest first
+      const cr = plist.filter(r => r.net > 0.5).map(r => ({ r, left: r.net })).sort((x, y) => y.left - x.left);
+      const db = plist.filter(r => r.net < -0.5).map(r => ({ r, left: -r.net })).sort((x, y) => y.left - x.left);
       const transfers = [];
       let i = 0, j = 0;
       while (i < db.length && j < cr.length) {
         const amt = Math.min(db[i].left, cr[j].left);
-        if (amt > 0.5) transfers.push({ from: db[i].g.label, to: cr[j].g.label, amount: Math.round(amt) });
+        if (amt > 0.5) transfers.push({ from: db[i].r.name, to: cr[j].r.name, amount: Math.round(amt) });
         db[i].left -= amt; cr[j].left -= amt;
         if (db[i].left <= 0.5) i++;
         if (cr[j].left <= 0.5) j++;
       }
-      return { people: plist, groups, shared, personal, count, transfers };
+      return { people: plist, shared, personal, count, transfers };
     }
 
     function _evSplitLabel(ev, t) {
@@ -186,18 +171,22 @@
         if (fx.distance > 0) L.push(`Distance ${Math.round(fx.distance).toLocaleString('en-IN')} km` + (fx.mileage > 0 ? ` · ${fx.mileage.toFixed(1)} km/l` : '') + ` · fuel ₹${fx.fuelPerKm.toFixed(2)}/km · trip ₹${fx.tripPerKm.toFixed(2)}/km`);
       }
       if (c) {
-        L.push('', 'FAMILY SHARES');
-        c.groups.forEach(g => L.push(`${g.label}: share ${R(g.share)} · paid ${R(g.paid)} · ${g.net >= 0 ? 'gets back ' + R(g.net) : 'pays ' + R(-g.net)}`));
         L.push('', 'SETTLEMENT');
         if (c.transfers.length) c.transfers.forEach(x => L.push(`${x.from} pays ${x.to} ${R(x.amount)}`)); else L.push('All settled');
-        L.push('', 'PER PERSON (share · paid)');
-        c.people.forEach(p => L.push(`${p.name} (${p.weight}): ${R(p.share)} · ${R(p.paid)}`));
+        L.push('', 'PER PERSON (share · paid · balance)');
+        c.people.forEach(p => L.push(`${p.name}: ${R(p.share)} · ${R(p.paid)} · ${p.net >= 0 ? '+' : '-'}${R(Math.abs(p.net))}`));
       } else {
         L.push('', 'WHERE IT WENT'); bd.byTag.forEach(([k, v]) => L.push(`${k}: ${R(v)}`));
       }
+      const ps = _evPeriodSummary(ev);
+      if (ps.rows.length) {
+        L.push('', 'WITH YOUR MONTHLY SPENDING');
+        ps.rows.forEach(r => L.push(`${r.month}: monthly ${R(r.regular)} + event ${R(r.event)} = ${R(r.together)}`));
+        if (ps.rows.length > 1) L.push(`Total: monthly ${R(ps.regular)} + event ${R(ps.event)} = ${R(ps.together)}`);
+      }
       L.push('', 'LEDGER');
       _evSorted(ev).slice().reverse().forEach(t => L.push(`${t.date} · ${t.merchant}` + (trip ? ` · paid by ${_evPayerName(ev, t)}` : '') + ` · ${R(t.amount)}` + (trip ? ` · ${_evSplitLabel(ev, t)}` : '')));
-      L.push('', trip ? 'Shares are divided by weight (adult 1, kid 0.5). Tracked with Spend-na.' : 'Tracked with Spend-na.');
+      L.push('', trip ? 'Everyone shares equally. Tracked with Spend-na.' : 'Tracked with Spend-na.');
       return L.join('\n');
     }
 
@@ -308,4 +297,58 @@
       const f = t => t.date + ' ' + String(t.month || '').split(' ')[1];
       const a = f(s[s.length - 1]), b = f(s[0]);
       return a === b ? a : a + ' – ' + b;
+    }
+
+
+    // ── v7.2 open / closed ────────────────────────────────────────
+    // ev.status: 'open' (default, absent on older data) | 'closed'; ev.closedAt ISO.
+    // Closed events are locked (no add/edit), vanish from the Add Spend chips, and appear in History as one record.
+    function _evClosed(ev) { return !!ev && ev.status === 'closed'; }
+    function _evOpenList() { return _evList().filter(e => !_evClosed(e)); }
+    // Month key ("Dec 2026") where the closed event sits in History: end date, else last spend, else closing day.
+    function _evCloseMonth(ev) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ev.endDate || '');
+      if (m) return _parseISODate(ev.endDate).month;
+      const s = _evSorted(ev);
+      if (s.length && s[0].month) return s[0].month;
+      return _parseISODate(String(ev.closedAt || new Date().toISOString()).slice(0, 10)).month;
+    }
+
+
+    // ── v7.2 event tag + account integration ──────────────────────
+    // Every event owns ONE unique tag (ev.tag, defaults to the name slug). Event spends always carry it,
+    // plus any other tags, so "event" and "event + other tag" are both filterable on the event screen.
+    function _evTagOf(ev) { return (ev && ev.tag) || _evSlug(ev && ev.name); }
+    function _evTagEnsure(ev, t) {
+      const tg = _evTagOf(ev);
+      if (!(t.tags || []).some(g => String(g).toLowerCase() === tg.toLowerCase())) t.tags = [...(t.tags || []), tg];
+    }
+    function _evUniqueTag(name, exceptId) {
+      const base = _evSlug(name) || 'event', used = new Set(_evList().filter(e => e.id !== exceptId).map(e => _evTagOf(e).toLowerCase()));
+      let tag = base, n = 2;
+      while (used.has(tag.toLowerCase())) tag = base + '-' + (n++);
+      return tag;
+    }
+
+    // MONTHLY TOTAL (summary(): limits, buckets, Insights) never includes events.
+    // ACCOUNT AMOUNT (Sources balance, 'left this month', payday, carry-forward) DOES: it is real money out.
+    // In split mode only what the first person (you) paid left your account; reimbursements are income you add yourself.
+    function _evMeId(ev) { return ev && ev.people && ev.people.length ? ev.people[0].id : null; }
+    function _evMyOutflow(ev, monthStr) {
+      const split = _evIsTrip(ev), me = _evMeId(ev);
+      return ((ev && ev.spends) || []).reduce((s, t) => s + (((!monthStr || t.month === monthStr) && (!split || t.paidBy === me)) ? (+t.amount || 0) : 0), 0);
+    }
+    function _evOutflow(monthStr) { return _evList().reduce((s, ev) => s + _evMyOutflow(ev, monthStr), 0); }
+    function _acctSpent(monthStr) { return summary(monthStr).total + _evOutflow(monthStr); }
+
+    // Monthly + event + together for the months an event touched.
+    function _evPeriodSummary(ev) {
+      const seen = {};
+      ((ev && ev.spends) || []).forEach(t => { if (t.month) seen[t.month] = true; });
+      const rows = Object.keys(seen).sort((a, b) => Date.parse('1 ' + a) - Date.parse('1 ' + b)).map(m => {
+        const regular = summary(m).total, event = _evMyOutflow(ev, m);
+        return { month: m, regular, event, together: regular + event };
+      });
+      const sum = k => rows.reduce((s, r) => s + r[k], 0);
+      return { rows, regular: sum('regular'), event: sum('event'), together: sum('together'), cost: _evTotal(ev), split: _evIsTrip(ev) };
     }

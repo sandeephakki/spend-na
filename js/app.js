@@ -426,7 +426,7 @@
         // Service worker — served as a real same-origin /sw.js file.
         // data: and blob: URIs are opaque-origin and fail SW registration per spec
         // on modern Chrome/Firefox — NEW-001 fix. APP_VER bumped to 5.4 — NEW-002 fix.
-        const APP_VER = '6.20';
+        const APP_VER = '6.23';
         if ('serviceWorker' in navigator) {
           try {
             // v5.8: was a hardcoded absolute '/sw.js' — broke under a GitHub Pages
@@ -1331,7 +1331,8 @@
         const homeSrcTotal = (sdHome.sources || [])
           .filter(s => s.month === currentMonthHome)
           .reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
-        const homeSpendTotal = sm.total;
+        const homeEvOut = typeof _evOutflow === 'function' ? _evOutflow(currentMonthHome) : 0; // v7.2: events are real money out
+        const homeSpendTotal = sm.total + homeEvOut;
         const homeBalance = homeSrcTotal - homeSpendTotal;
         const srcIndicatorHTML = homeSrcTotal > 0 ? (() => {
           const nearThresholdHome = homeSrcTotal * 0.1;
@@ -1341,7 +1342,7 @@
         <div class="dc-ic" style="background:var(--tealL)">↑</div>
         <div class="dc-info">
           <div class="dc-t">Sources this month: ${fmtF(homeSrcTotal)}</div>
-          <div class="dc-s">Spent: ${fmtF(homeSpendTotal)} · Left: <span style="color:${balColor};font-weight:700">${homeBalance < 0 ? '-' : ''}${fmtF(Math.abs(homeBalance))}</span> ${dot}</div>
+          <div class="dc-s">Spent: ${fmtF(homeSpendTotal)}${homeEvOut > 0 ? ' (events ' + fmtF(homeEvOut) + ')' : ''} · Left: <span style="color:${balColor};font-weight:700">${homeBalance < 0 ? '-' : ''}${fmtF(Math.abs(homeBalance))}</span> ${dot}</div>
         </div>
         <div class="dc-ar">›</div>
       </div>`;
@@ -2286,6 +2287,7 @@
           const pills = [
             { k: null, l: 'All' },
             ...Object.entries(BUCKETS).map(([k, v]) => ({ k, l: v.l })),
+            ...((typeof _evClosedRecords === 'function' && _evClosedRecords('').length) ? [{ k: 'events', l: '\u{1F389} Events' }] : []), // v7.2: closed events
           ];
           const pillsHTML = pills.map(p => {
             const on = S.histF === p.k;
@@ -2312,6 +2314,9 @@
         });
 
         const grp = {}; filt.forEach(t => { const k = t.month || 'Unknown'; if (!grp[k]) grp[k] = []; grp[k].push(t); });
+        // v7.2: closed events show as one record row each (display only: never added to month or year totals)
+        const evRecs = (typeof _evClosedRecords === 'function' && (S.histF == null || S.histF === 'events')) ? _evClosedRecords(q) : [];
+        const evByMonth = {}; evRecs.forEach(r => { (evByMonth[r.month] = evByMonth[r.month] || []).push(r); if (!grp[r.month]) grp[r.month] = []; });
         const listEl = document.getElementById('histList');
 
         // v6.6: year-wise accumulation. Only kicks in when data actually spans
@@ -2328,7 +2333,7 @@
           <button onclick="APP.setHistSort('bucket')" style="padding:6px 14px;border-radius:20px;font-size:12px;font-weight:700;border:1.5px solid ${S.histSort==='bucket'?'var(--teal)':'var(--fog)'};background:${S.histSort==='bucket'?'var(--tealL)':'var(--card)'};color:${S.histSort==='bucket'?'var(--tealD)':'var(--slate)'};cursor:pointer;font-family:var(--ff)">Bucket</button>
         </div>`;
 
-        if (filt.length === 0) {
+        if (filt.length === 0 && evRecs.length === 0) {
           const isEmpty = all.length === 0;
           listEl.innerHTML = sortBar + `<div class="empty-state"><div style="font-size:52px;margin-bottom:16px">${isEmpty ? '\u{1F4B8}' : '\u{1F50D}'}</div><div style="font-size:18px;font-weight:800;color:var(--ink);margin-bottom:8px">${isEmpty ? 'No transactions yet' : 'Nothing found'}</div><div style="font-size:14px;color:var(--slate);line-height:1.6">${isEmpty ? 'Add your first spend<br>to start tracking your money.' : 'Try a different search<br>or filter.'}</div>${isEmpty ? `<button onclick="APP.go('add')" style="margin-top:24px;background:var(--teal);border:none;border-radius:var(--r);padding:12px 24px;font-size:14px;font-weight:700;color:#fff;cursor:pointer">Add a spend \u203a</button>` : ''}</div>`;
           return;
@@ -2385,7 +2390,7 @@
                     ${tTags.map(tag=>`<span class="tag-pill">#${esc(tag)}<button class="tag-pill-rm" onclick="APP.hToggleTag('${t.id}','${esc(tag)}')">\u00d7</button></span>`).join('')}
                   </div>
                   ${typeof _fuelPanelHTML === 'function' ? _fuelPanelHTML(t) : ''}
-                  ${(typeof _evList === 'function' && _evList().length) ? `<span class="ie-lbl" style="margin-top:12px;display:block">MOVE TO EVENT</span><div class="tag-chips">${_evList().map(ev => `<button class="tag-chip" onclick="APP.hMoveToEvent('${t.id}','${esc(ev.id)}')">${ev.type === 'trip' ? '\u{1F9F3}' : '\u{1F389}'} ${esc(ev.name)}</button>`).join('')}</div>` : ''}
+                  ${(typeof _evOpenList === 'function' && _evOpenList().length) ? `<span class="ie-lbl" style="margin-top:12px;display:block">MOVE TO EVENT</span><div class="tag-chips">${_evOpenList().map(ev => `<button class="tag-chip" onclick="APP.hMoveToEvent('${t.id}','${esc(ev.id)}')">${_evIsTrip(ev) ? '\u{1F9F3}' : '\u{1F389}'} ${esc(ev.name)}</button>`).join('')}</div>` : ''}
                 </div>
               </div>
               <div class="htxn-actions-reveal">
@@ -2411,10 +2416,10 @@
           return `<div class="mgrp">
             <div class="mgrp-hdr" onclick="APP.toggleMonthGroup('${esc(mon)}')" style="cursor:pointer;user-select:none">
               <div class="mgrp-nm"><span id="mgrp-arrow-${safeKey}" style="margin-right:6px;font-size:12px">${arrow}</span>${esc(mon)}</div>
-              <div class="mgrp-tot">${fmtF(grpTotal)}</div>
+              <div class="mgrp-tot">${items.length ? fmtF(grpTotal) : ''}</div>
             </div>
             <div id="mgrp-body-${safeKey}" style="display:${expanded?'':'none'}">
-              ${displayItems.map(txnCard).join('')}
+              ${(evByMonth[mon] || []).map(_evRecordCard).join('')}${displayItems.map(txnCard).join('')}
             </div>
           </div>`;
         };
@@ -3440,7 +3445,7 @@
         if (prevSources.length > 0 && !hasCarryForCurrentMonth) {
           const prevSrcTotal = prevSources.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
           if (prevSrcTotal === 0) { /* no carry — U-025 */ } else {
-            const prevSpendTotal = summary(prevMonth).total;
+            const prevSpendTotal = typeof _acctSpent === 'function' ? _acctSpent(prevMonth) : summary(prevMonth).total; // v7.2: includes events
             const carryAmt = prevSrcTotal - prevSpendTotal;
             // Only create carry forward if amount is non-zero (test U-026)
             if (carryAmt !== 0) {
@@ -3464,7 +3469,8 @@
         // ── Calculate balance ──
         const thisMonthSources = (sd.sources || []).filter(s => s.month === currentMonth);
         const srcTotal = thisMonthSources.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
-        const spendTotal = summary(currentMonth).total;
+        const evOutNow = typeof _evOutflow === 'function' ? _evOutflow(currentMonth) : 0; // v7.2: events are real money out
+        const spendTotal = summary(currentMonth).total + evOutNow;
         const balance = srcTotal - spendTotal;
 
         const bodyEl = document.getElementById('sourcesBody');
@@ -3538,7 +3544,7 @@
         <div class="src-pill-amt" style="color:${pillColor}">${balance < 0 ? '-' : ''}${fmtF(Math.abs(balance))}</div>
         <div class="src-pill-sub">
           <span class="src-pill-sub-item">↑ In: ${fmtF(srcTotal)}</span>
-          <span class="src-pill-sub-item">↓ Spent: ${fmtF(spendTotal)}</span>
+          <span class="src-pill-sub-item">↓ Spent: ${fmtF(spendTotal)}${evOutNow > 0 ? ' (incl. events ' + fmtF(evOutNow) + ')' : ''}</span>
         </div>
         ${balance < 0 || balance <= nearThreshold ? `<div style="font-size:12px;color:${pillColor};margin-top:6px;line-height:1.5">${pillMsg}</div>` : ''}
       </div>
