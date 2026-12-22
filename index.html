@@ -12,7 +12,7 @@
 
 1. IDENTITY
   APP:            Spend-na
-  VERSION:        v7.2
+  VERSION:        v7.3
   FILE:           index.html — companion files now organized into css/styles.css,
                   js/app.js, js/env-config.js,
                   js/core/{state,app-init}.js,
@@ -22,7 +22,8 @@
                   js/bal/ai-insights/{forecast,insight-generation,budget-suggestions,
                   digest-and-alerts,parsing}.js,
                   js/ui/common/{render,swipe-actions}.js,
-                  js/bal/events/events.js (v7.2, loads before app.js),
+                  js/bal/events/events.js (v7.2, loads before app.js), js/bal/events/plan.js (v7.3), js/ui/events/plan.js (v7.3),
+                  js/ui/common/voice.js (v7.3, floating mic for every text field),
                   js/ui/events/events.js (v7.2, loads AFTER app.js, before app-init.js); sw.js,
                   manifest.json, .nojekyll stay at repo root (sw.js MUST stay
                   at root — its registration scope can only be as broad as
@@ -40,8 +41,8 @@
                   reference icon paths either, it only precaches './')
   HOST:           GitHub Pages — git push = deployed
   SCHEMA_VERSION: 2
-  SW_CACHE:       sn-v36
-  APP_VER (SW):   6.24 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
+  SW_CACHE:       sn-v37
+  APP_VER (SW):   6.25 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
   LS_KEY:         sn_v4
 
 ════════════════════════════════════════════════════════════════
@@ -662,6 +663,18 @@
                 _evTotal(ev) = shared cost only (settlement, breakdowns, per-person shares). Never show _evTotal as the
                 headline: a split event whose spends are all 'personal' would read 0. _evBackfill (run by r_events/r_event)
                 freezes ev.tag and adds it to every spend of events created before v6.23.
+  events-plan   v7.3: Plan tab on every event (S.evTab 'spends'|'plan'). ev.plan = {days:[{id,date ISO,route,km,start,halt,notes,
+                stay:null|{name,contact,phone,address,checkIn,checkOut (free text),nights,cost,advance,status 'booked'|'tobook',same,
+                advanceSpendId?,balanceSpendId?}}]}. Money is NEVER stored in the plan: 'Add advance as spend' / 'Mark balance paid'
+                create ordinary event spends (planDay/planKind on the spend, tag 'stay') and the stay keeps only the spend ids, so
+                deleting a spend makes the stay unpaid again. due = cost - advance - balance spend. A stay with same:true is counted
+                once on the first day. Import = paste Excel (tab) or CSV with a header row (_planParse). Plan vs actual: fuel estimate
+                = planned km / vehicle average km/l * avg rs/L (needs mileage history for that vehicle). Closed events: plan is read-only.
+  voice         v7.3: js/ui/common/voice.js shows ONE floating mic (.vmic) on whichever text input/textarea has focus. inputmode
+                decimal/numeric -> spoken number, tel -> spoken digits, autocapitalize none -> lowercase. Opt out: data-nomic.
+                #aiAddInput keeps its own mic; password/lock screens excluded; obeys AI Settings > Voice input. Newer Chromium
+                exposes SpeechRecognition AND webkitSpeechRecognition: test stubs must replace both. Do not give inputs a default
+                inputmode="text" plus an extra inputmode (first attribute wins and the field loses number mode).
   events-acct   v7.2: TWO different numbers. summary(month) = MONTHLY TOTAL (limits, buckets, Insights, forecast) and never
                 includes events. _acctSpent(month) = summary + _evOutflow(month) = ACCOUNT AMOUNT, used by Sources balance,
                 Home source indicator, carry-forward and _getPaydayInfo. In split mode only spends paid by people[0] (you)
@@ -1802,12 +1815,15 @@
   <script src="js/bal/ai-insights/parsing.js"></script>
   <script src="js/ui/common/render.js"></script>
   <script src="js/ui/common/swipe-actions.js"></script>
+  <script src="js/ui/common/voice.js"></script>
   <script src="js/bal/events/events.js"></script>
+  <script src="js/bal/events/plan.js"></script>
   <!-- v6.19-restructure batch 11 REVERTED — see PIB gotchas below for why.
        app.js + app-init.js are plain classic scripts again, same as every
        other extracted file, sharing one global scope with all of them. -->
   <script src="js/app.js"></script>
   <script src="js/ui/events/events.js"></script>
+  <script src="js/ui/events/plan.js"></script>
   <script src="js/core/app-init.js"></script>
 
   <!-- sw.js registered from app.js; served as a real same-origin file (see NEW-001 in health report) -->

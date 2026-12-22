@@ -5265,3 +5265,27 @@
     .ev-rec-a { font-size: 14px; font-weight: 800; color: var(--ink); }
     .ev-rec-n { font-size: 10px; color: var(--slate); margin-top: 2px; }
     .ev-tbl tr.ev-tot td { font-weight: 800; border-top: 2px solid var(--fog); }
+
+    /* TRIP PLAN — v7.3 */
+    .ev-day { display: flex; gap: 10px; padding: 11px 0; border-top: 1px solid var(--fog); cursor: pointer; }
+    .ev-day:first-of-type { border-top: none; }
+    .ev-dn { min-width: 46px; font-size: 11px; color: var(--slate); }
+    .ev-dn b { display: block; font-size: 13px; font-weight: 800; color: var(--ink); }
+    .ev-dm { flex: 1; min-width: 0; }
+    .ev-dt { font-size: 14px; font-weight: 700; color: var(--ink); word-break: break-word; }
+    .ev-ds { font-size: 11px; color: var(--slate); margin-top: 2px; }
+    .ev-da { text-align: right; font-size: 13px; font-weight: 800; color: var(--ink); min-width: 64px; flex-shrink: 0; }
+    .ev-st { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 9px; font-size: 10px; font-weight: 700; }
+    .ev-st.ok { background: var(--tealL); color: var(--tealD); }
+    .ev-st.wait { background: rgba(245, 158, 11, .16); color: #92400e; }
+    .ev-st.trav { background: rgba(var(--ink-rgb), .08); color: var(--slate); }
+    .ev-call { display: inline-block; margin-top: 10px; padding: 9px 14px; border-radius: var(--r); border: 1.5px solid var(--teal); color: var(--teal); font-size: 13px; font-weight: 700; text-decoration: none; }
+    textarea.s-in { resize: vertical; min-height: 72px; font-family: var(--ff); }
+    /* VOICE dictation button (one floating mic for whatever text field has focus) */
+    .vmic { position: fixed; z-index: 100000; width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--tealL); color: var(--teal); display: none; align-items: center; justify-content: center; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .vmic.show { display: flex; }
+    .vmic.rec { background: var(--err); color: #fff; animation: vmicPulse 1.1s ease-in-out infinite; }
+    .vmic svg { width: 18px; height: 18px; pointer-events: none; }
+    .vmic-pad { padding-right: 44px !important; }
+    @keyframes vmicPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .45); } 50% { box-shadow: 0 0 0 7px rgba(220, 38, 38, 0); } }
+    @media (prefers-reduced-motion: reduce) { .vmic.rec { animation: none; } }

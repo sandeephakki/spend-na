@@ -80,6 +80,10 @@
         document.getElementById('evTitle').textContent = ev.name;
         const trip = _evIsTrip(ev), closed = _evClosed(ev);
         const hb = document.querySelector('#sEvent .shdr-action'); if (hb) hb.style.visibility = closed ? 'hidden' : '';
+        // v7.3: Spends | Plan tabs
+        if (S.evTabFor !== ev.id) { S.evTabFor = ev.id; S.evTab = 'spends'; }
+        const tabBar = this._evTabBar(ev);
+        if (S.evTab === 'plan') { el.innerHTML = tabBar + this._planView(ev); this._planBind(el); return; }
         const tot = _evTotal(ev), spends = _evSorted(ev), bd = _evBreakdown(ev);
         const cands = closed ? [] : _evCandidates(ev);
         const card = (title, body) => body ? `<div class="ins-card"><div class="ins-card-title">${title}</div>${body}</div>` : '';
@@ -125,7 +129,7 @@
             ${settle}
             ${card('WHO OWES WHAT', `<table class="ev-tbl"><tr><th>Person</th><th>Share</th><th>Paid</th><th>Balance</th></tr>${c.people.map(p => `<tr><td>${esc(p.name)}</td><td>${_evR(p.share)}</td><td>${_evR(p.paid)}</td><td>${sign(p.net)}</td></tr>`).join('')}</table><div class="ev-sub" style="margin-top:10px">Everyone shares equally.${c.personal > 0 ? ' Personal spends of ' + _evR(c.personal) + ' are recorded but not shared.' : ''}</div>`)}`;
         }
-        el.innerHTML = `
+        el.innerHTML = tabBar + `
           <div class="ins-card ev-hero">
             <div class="ins-card-title">TOTAL SPENT</div>
             <div class="ev-total">${fmtF(allTot)}</div>
@@ -154,6 +158,7 @@
           ${closed ? '' : `<button class="ev-btn ev-btn-ghost ev-noprint" style="width:100%;margin:6px 0 0" onclick="APP.evClose('${esc(ev.id)}')">Close event</button>`}
           <button class="ev-btn ev-btn-danger ev-noprint" onclick="APP.evDelete('${esc(ev.id)}')">Delete event</button>`;
         el.querySelectorAll('[data-tf]').forEach(c => { c.onclick = () => APP.evTagFilter(c.dataset.tf); });
+        this._planBind(el);
       },
 
       evAddSpend(id) { const ev = _evById(id); if (!ev || _evLocked(ev)) return; S._addEventPre = id; this.go('add'); },
