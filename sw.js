@@ -1,4 +1,4 @@
-const C = 'sn-v37';
+const C = 'sn-v38';
 const APP_VER = '6.25';
 self.addEventListener('install', e => {
   // v5.8: was caches.open(C).then(c => c.add('/')) — an absolute '/' resolves
