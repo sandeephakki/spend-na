@@ -1,4 +1,4 @@
-const C = 'sn-v40';
+const C = 'sn-v41';
 const APP_VER = '6.25';
 self.addEventListener('install', e => {
   // v5.8: was caches.open(C).then(c => c.add('/')) — an absolute '/' resolves
@@ -16,6 +16,18 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  const same = new URL(e.request.url).origin === self.location.origin;
+  if (same) {
+    // v7.6: the app's own files are fetched fresh (revalidated) whenever online and cached for offline.
+    // Before this, an old cached index.html or script could be served forever after a deploy.
+    e.respondWith(
+      fetch(e.request, { cache: 'no-cache' }).then(res => {
+        if (res && res.status === 200) { const cp = res.clone(); caches.open(C).then(c => c.put(e.request, cp)); }
+        return res;
+      }).catch(() => caches.match(e.request).then(r => r || caches.match('./') || new Response('Offline', { status: 503 })))
+    );
+    return;
+  }
   e.respondWith(
     caches.match(e.request).then(r =>
       r || fetch(e.request).then(res => {
