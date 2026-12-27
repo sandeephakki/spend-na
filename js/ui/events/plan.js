@@ -211,8 +211,8 @@
       },
       planCopyTemplate() { try { navigator.clipboard.writeText(_planTemplate()).then(() => toast('Template copied. Paste it into Excel')).catch(() => toast('Copy not available')); } catch (e) { toast('Copy not available'); } },
     });
-    
-        // ════════════════════════════════════════════════════════════════
+
+    // ════════════════════════════════════════════════════════════════
     //  v7.3.1  FUEL PRICE PER LITRE IS EDITABLE  (hotfix, appended to the end of plan.js)
     //  Price changes by state, so a fuel fill now has a "price per litre" box next to litres
     //  (Add Spend, event Edit spend, History fuel panel). Type the price and litres is worked

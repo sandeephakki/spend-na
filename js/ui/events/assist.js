@@ -318,5 +318,27 @@
         const t = rt0(ev), L = story(ev); if (!L.length) return t;
         const i = t.indexOf('\n\n'); return i < 0 ? t : t.slice(0, i) + '\n\n' + L.join('\n') + t.slice(i);
       };
+
+      // ════════ 6  MILEAGE: a part-fill with no odometer still counts ════════
+      // Full tank to full tank: litres of EVERY fill between two full fills are added, including part-fills where
+      // you did not note the odometer (placed by date, then entry time). Replaces _fuelMileage from js/bal/events.
+      window._fuelMileage = function (fillsIn) {
+        const fills = _fuelSort([...fillsIn]);
+        const before = (x, y) => x.time !== y.time ? x.time < y.time : String(x.spend.timestamp) < String(y.spend.timestamp);
+        const anchors = fills.filter(f => f.odo && f.full && f.litres > 0).sort((a, b) => a.odo - b.odo);
+        const legs = [];
+        for (let i = 1; i < anchors.length; i++) {
+          const a = anchors[i - 1], b = anchors[i], km = b.odo - a.odo; if (!(km > 0)) continue;
+          const lit = fills.filter(f => f.litres > 0 && f !== a && (f === b || (f.odo ? (f.odo > a.odo && f.odo <= b.odo) : (before(a, f) && before(f, b))))).reduce((x, f) => x + f.litres, 0);
+          if (lit > 0) legs.push({ from: a.odo, to: b.odo, km, litres: lit, kmpl: km / lit, toId: b.id });
+        }
+        if (legs.length) { const km = legs.reduce((x, l) => x + l.km, 0), lit = legs.reduce((x, l) => x + l.litres, 0); return { legs, mileage: km / lit, src: 'full tank to full tank', km }; }
+        const rd = fills.filter(f => f.odo);
+        if (rd.length >= 2 && rd[rd.length - 1].odo > rd[0].odo) {
+          const km = rd[rd.length - 1].odo - rd[0].odo, lit = rd.slice(1).reduce((x, f) => x + f.litres, 0);
+          if (lit > 0) return { legs: [], mileage: km / lit, src: 'approx: distance / litres', km };
+        }
+        return { legs: [], mileage: 0, src: '', km: 0 };
+      };
       window.ASSIST = { parseFuel, tagGroups, story, matchRows, activeEvent };
     })();
