@@ -41,12 +41,12 @@
         const byDay = {};
         m.sp.forEach(t => { const iso = _plISO(new Date(_evSpendTime(t))); const d = byDay[iso] = byDay[iso] || { total: 0, parts: {} }; const k = m.key(t); d.parts[k] = (d.parts[k] || 0) + (+t.amount || 0); d.total += (+t.amount || 0); });
         let keys = Object.keys(byDay).sort(), month = false;
-        if (keys.length > 14) { month = true; const bm = {}; keys.forEach(k => { const mk = k.slice(0, 7), d = bm[mk] = bm[mk] || { total: 0, parts: {} }; d.total += byDay[k].total; Object.entries(byDay[k].parts).forEach(([c, v]) => { d.parts[c] = (d.parts[c] || 0) + v; }); }); Object.keys(byDay).forEach(k => delete byDay[k]); Object.assign(byDay, bm); keys = Object.keys(byDay).sort(); }
+        if (keys.length > 45) { month = true; const bm = {}; keys.forEach(k => { const mk = k.slice(0, 7), d = bm[mk] = bm[mk] || { total: 0, parts: {} }; d.total += byDay[k].total; Object.entries(byDay[k].parts).forEach(([c, v]) => { d.parts[c] = (d.parts[c] || 0) + v; }); }); Object.keys(byDay).forEach(k => delete byDay[k]); Object.assign(byDay, bm); keys = Object.keys(byDay).sort(); }
         if (keys.length < 2) return '';
         const pl = _planDays(ev), pf = pl.length ? pl[0].date : '', pe = pl.length ? pl[pl.length - 1].date : '';
         const label2 = k => { if (month || !pl.length) return month ? '' : _plWd(k); const i = pl.findIndex(d => d.date === k); return i >= 0 ? 'Day ' + (i + 1) : (k < pf ? 'before' : (k > pe ? 'after' : '')); };
-        const mx = Math.max(...keys.map(k => byDay[k].total)), H = 100, base = 118, n = keys.length, slot = 304 / n, bw = Math.min(34, slot * 0.62);
-        let svg = `<line x1="8" y1="${base}" x2="312" y2="${base}" style="stroke:var(--fog);stroke-width:1.5"/>`;
+        const mx = Math.max(...keys.map(k => byDay[k].total)), H = 100, base = 118, n = keys.length, slot = Math.max(46, 304 / n), W = Math.max(320, Math.round(slot * n + 16)), bw = Math.min(34, slot * 0.62);
+        let svg = `<line x1="8" y1="${base}" x2="${W - 8}" y2="${base}" style="stroke:var(--fog);stroke-width:1.5"/>`;
         keys.forEach((k, i) => {
           const d = byDay[k], x = 8 + slot * i + (slot - bw) / 2; let y = base;
           m.order.forEach(c => { const v = d.parts[c]; if (!v) return; const h = Math.max(1.5, v / mx * H); y -= h; svg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${(h - 0.8).toFixed(1)}" rx="2" fill="${m.colors[c]}"/>`; });
@@ -55,7 +55,7 @@
         });
         const big = keys.slice().sort((a, b) => byDay[b].total - byDay[a].total)[0];
         const aria = 'Spend per ' + (month ? 'month' : 'day') + ': ' + keys.map(k => (month ? k : _plDM(k)) + ' ' + R(byDay[k].total)).join(', ');
-        return `<div class="ins-card"><div class="ins-card-title">${month ? 'MONTH BY MONTH' : 'DAY BY DAY'}</div><svg width="100%" viewBox="0 0 320 154" role="img" aria-label="${esc(aria)}">${svg}</svg><div class="ev-sub" style="margin-top:4px">Biggest ${month ? 'month' : 'day'}: ${esc(month ? _PL_MON[+big.slice(5, 7) - 1] + ' ' + big.slice(0, 4) : _plDM(big))}, ${R(byDay[big].total)}. Same colours as the donut.</div></div>`;
+        return `<div class="ins-card"><div class="ins-card-title">${month ? 'MONTH BY MONTH' : 'DAY BY DAY'}</div><div class="ev-scroll"><svg width="${W}" viewBox="0 0 ${W} 154" style="display:block;${W > 320 ? '' : 'width:100%;height:auto'}" role="img" aria-label="${esc(aria)}">${svg}</svg></div><div class="ev-sub" style="margin-top:4px">Biggest ${month ? 'month' : 'day'}: ${esc(month ? _PL_MON[+big.slice(5, 7) - 1] + ' ' + big.slice(0, 4) : _plDM(big))}, ${R(byDay[big].total)}. Same colours as the donut.</div></div>`;
       }
 
       function burn(ev, m) {

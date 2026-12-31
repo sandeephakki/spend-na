@@ -309,10 +309,15 @@
         try {
           const ev = _evById(S.eventId), el = $('evBody'); if (!ev || !el || S.evTab === 'plan') return r;
           const L = story(ev), hero = el.querySelector('.ev-hero');
-          if (L.length && hero && (_evClosed(ev) || (ev.spends || []).length >= 5)) hero.insertAdjacentHTML('afterend', `<div class="ins-sharp"><div class="ins-sharp-label">◈ ${_evClosed(ev) ? 'TRIP SUMMARY' : 'SO FAR'}</div><div class="ins-sharp-text" style="font-size:13px;font-weight:600;line-height:1.5">${L.map(esc).join('<br>')}</div></div>`);
+          if (L.length && hero && (_evClosed(ev) || (ev.spends || []).length >= 5)) hero.insertAdjacentHTML('afterend', `<div class="ins-sharp"><div class="ins-sharp-label">◈ ${_evClosed(ev) ? 'TRIP SUMMARY' : 'SO FAR'}</div><div class="ins-sharp-text" style="font-size:13px;font-weight:600;line-height:1.5">${points(L)}</div></div>`);
         } catch (x) { console.warn('[story]', x); }
         return r;
       };
+      function points(L) {
+        const lab = x => /km driven/.test(x) ? 'Driving' : /^Most went/.test(x) ? 'Top tags' : /^Costliest/.test(x) ? 'Costliest day' : /^Stays/.test(x) ? 'Stays' : /spends/.test(x) ? 'Overview' : 'Note';
+        const parts = x => x.replace(/^(Costliest day: |Stays: |Most went to )/, '').replace(/\.$/, '').split(/, (?=\S)|: /);
+        return '<table class="ev-tbl ev-sofar">' + L.map(x => `<tr><th>${lab(x)}</th><td>${parts(x).map(esc).join('<br>')}</td></tr>`).join('') + '</table>';
+      }
       const rt0 = window._evReportText;
       window._evReportText = function (ev) {
         const t = rt0(ev), L = story(ev); if (!L.length) return t;
