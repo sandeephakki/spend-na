@@ -42,7 +42,7 @@
   HOST:           GitHub Pages — git push = deployed
   SCHEMA_VERSION: 2
   SW_CACHE:       sn-v39
-  APP_VER (SW):   6.25 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
+  APP_VER (SW):   6.27 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
   LS_KEY:         sn_v4
 
 ════════════════════════════════════════════════════════════════
@@ -1056,7 +1056,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' cdnjs.cloudflare.com static.cloudflareinsights.com; worker-src blob: cdnjs.cloudflare.com; img-src 'self' data: blob:; connect-src 'self' cloudflareinsights.com; style-src 'self' 'unsafe-inline';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' cdnjs.cloudflare.com static.cloudflareinsights.com; worker-src 'self' blob: cdnjs.cloudflare.com; img-src 'self' data: blob:; connect-src 'self' cloudflareinsights.com; style-src 'self' 'unsafe-inline';">
   <!-- Cloudflare Web Analytics -->
   <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "19d63287362e44e0b204686c3066e7f7"}'></script>
   <!-- End Cloudflare Web Analytics -->
@@ -1860,10 +1860,13 @@
   <script src="js/app.js"></script>
   <script src="js/ui/events/events.js"></script>
   <script src="js/ui/events/plan.js"></script>
+  <script src="js/ui/events/fuel-price.js"></script>
   <script src="js/ui/events/assist.js"></script>
   <script src="js/ui/events/charts.js"></script>
   <script src="js/ui/events/learn.js"></script>
+  <script src="js/ui/events/ui-polish.js"></script>
   <script src="js/core/app-init.js"></script>
+  <script src="js/core/sw-update.js"></script>
   <script>
   /* v7.6 App check + export wording. Lives in index.html so it still works when another file fails to load. */
   (function () {
@@ -1873,6 +1876,7 @@
       ['js/ui/events/learn.js', function () { return !!window.LEARN; }], ['js/ui/common/voice.js', function () { return !!window.VOICE; }]];
     function status() { return MODS.map(function (m) { var ok = false; try { ok = !!m[1](); } catch (e) { } return { f: m[0], ok: ok }; }); }
     APP.refreshFiles = async function () {
+      try { await fetch('./sw.js', { cache: 'no-store', signal: AbortSignal.timeout(6000) }).then(function (r) { if (!r.ok) throw 0; }); } catch (e) { toast('No proper internet. Keeping the saved app.'); return; }
       try { var rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(function (r) { return r.unregister(); })); } catch (e) { }
       try { var ks = await caches.keys(); await Promise.all(ks.map(function (k) { return caches.delete(k); })); } catch (e) { }
       location.reload();
