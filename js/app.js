@@ -427,38 +427,6 @@
         // data: and blob: URIs are opaque-origin and fail SW registration per spec
         // on modern Chrome/Firefox — NEW-001 fix. APP_VER bumped to 5.4 — NEW-002 fix.
         const APP_VER = '6.25';
-        if ('serviceWorker' in navigator) {
-          try {
-            // v5.8: was a hardcoded absolute '/sw.js' — broke under a GitHub Pages
-            // project subpath (e.g. https://account.github.io/repo/), since that
-            // resolves to the wrong origin root. env-config.js computes the right
-            // path per environment; './sw.js' is a safe fallback if it didn't load.
-            const swPath = (window.ENV && window.ENV.swPath) || './sw.js';
-            navigator.serviceWorker.register(swPath).then(reg => {
-              log('SW registered:', reg.scope);
-              // Version check: ask the active SW what version it is
-              // If a stale SW is still serving (old cache), show a reload nudge
-              setTimeout(() => {
-                const sw = reg.active || reg.waiting || reg.installing;
-                if (!sw || !sw.postMessage) return;
-                try {
-                  const mc = new MessageChannel();
-                  mc.port1.onmessage = ev => {
-                    const swVer = ev.data && ev.data.version;
-                    if (swVer && swVer !== APP_VER) {
-                      toast('🔄 App updated — tap to reload', 5000);
-                      document.getElementById('toast').style.cursor = 'pointer';
-                      document.getElementById('toast').onclick = () => window.location.reload();
-                    }
-                  };
-                  sw.postMessage({ type: 'GET_VERSION' }, [mc.port2]);
-                } catch (e) { /* MessageChannel not available — skip */ }
-              }, 3000);
-            }).catch(err => {
-              log('SW registration skipped:', err.message);
-            });
-          } catch (e) { }
-        }
         // Install banner
         window.addEventListener('beforeinstallprompt', e => {
           e.preventDefault(); S.install = e;
@@ -1619,7 +1587,7 @@
 
         const mHistory = {};
         txns.forEach(t => { const mk = t.month || 'Unknown'; mHistory[mk] = (mHistory[mk] || 0) + t.amount; });
-        const mEntries = Object.entries(mHistory).slice(-4);
+        const mEntries = Object.entries(mHistory).filter(([k]) => k !== 'Unknown').sort((a, b) => Date.parse('1 ' + a[0]) - Date.parse('1 ' + b[0])).slice(-6);
         const mMax = Math.max(...mEntries.map(([, v]) => v), 1);
         const nowShort = offsetMonthStr(0);
 
@@ -1628,12 +1596,12 @@
       ${mEntries.length > 1 ? `<div class="ins-card">
         <div class="ins-card-title">MONTH BY MONTH</div>
         <div class="mcomp-bars">
-          ${mEntries.map(([mon, amt]) => {
+          ${mEntries.map(([mon, amt], i) => {
           const h = Math.max((amt / mMax) * 70, 6);
           const isThis = mon === nowShort;
           return `<div class="mcomp-col">
               <div class="mcomp-val">${amt >= 1000 ? Math.round(amt / 1000) + 'k' : amt}</div>
-              <div class="mcomp-bar" style="height:${h}px;background:${isThis ? 'var(--teal)' : 'var(--fog)'};border:${isThis ? 'none' : '1px solid var(--cardB)'}"></div>
+              <div class="mcomp-bar" style="height:${h}px;background:${['#0284c7','#0d9488','#7c3aed','#d97706','#db2777','#16a34a'][i % 6]}"></div>
               <div class="mcomp-lbl" style="color:${isThis ? 'var(--teal)' : 'var(--slate)'};font-weight:${isThis ? 700 : 500}">${mon.split(' ')[0]}</div>
             </div>`;
         }).join('')}
