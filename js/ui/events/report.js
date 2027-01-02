@@ -68,6 +68,8 @@
           +ev.budget > 0 && [total > ev.budget ? 'Over budget' : 'Budget left', R(Math.abs(ev.budget - total)), 'of ' + R(+ev.budget)],
           fx && fx.tripPerKm && ['Cost per km', '₹' + fx.tripPerKm.toFixed(2), 'all spends'],
           fx && fx.mileage ? ['Mileage', fx.mileage.toFixed(1) + ' km/l', fx.mileageSrc] : ['Per day', R(Math.round(total / (keys.length || 1))), keys.length + ' days with spends']]);
+        const n = heads(ev);
+        if (n) h += `<h2>Per person</h2><table class="g"><tr><th>Total cost</th><th>People</th><th>Cost per person</th></tr><tr><td>${R(total)}</td><td>${n}</td><td><b>${R(Math.round(total / n))}</b></td></tr></table>`;
         h += `<h2>Where the money went</h2><div class="rf"><svg viewBox="0 0 160 160">${donut}</svg><table>${cats.map(c => `<tr><td><i style="background:${colour(c)}"></i>${esc(c)}</td><td class="n">${R(by[c])}</td><td class="n">${total ? Math.round(by[c] / total * 100) : 0}%</td></tr>`).join('')}</table></div>`;
         h += '<h2>Day by day</h2>' + keys.map(k => row(k, R(sum(days[k])), sum(days[k]) / top * 100, cats.map(c => { const v = sum(days[k].filter(t => cat(t) === c)); return v ? `<i style="width:${v / sum(days[k]) * 100}%;background:${colour(c)}"></i>` : ''; }).join(''))).join('');
         h += stays(ev, S);
@@ -90,6 +92,25 @@
         const file = `Spendna_${ev.type === 'trip' ? 'Trip' : 'Event'}-Report_${slug(ev.name)}_${slug(keys[0] || '')}${keys.length > 1 ? '_to_' + slug(keys[keys.length - 1]) : ''}`;
         return { html: h, file: file.replace(/_+$/, '') };
       }
+
+      // people the cost is for (you, family, friends): typed on the event screen, else the split members
+      const heads = ev => +ev.travellers || ((ev.people || []).length > 1 ? ev.people.length : 0);
+      APP.evSetHeads = function (v) {
+        const ev = _evList().find(e => e.id === S.eventId); if (!ev) return;
+        const n = Math.min(500, Math.max(0, parseInt(v, 10) || 0));
+        if (n) ev.travellers = n; else delete ev.travellers;
+        _commitSave('Saved'); this.r_event();
+      };
+      const rv = APP.r_event;
+      APP.r_event = function () {
+        const r = rv.apply(this, arguments), el = document.getElementById('evBody');
+        const ev = _evList().find(e => e.id === S.eventId);
+        if (!el || !ev || (S.evTab && S.evTab !== 'spends') || el.querySelector('#evHeads')) return r;
+        const n = heads(ev), total = sum((ev.spends || []).filter(t => !_evIsPersonalSpend(t)));
+        const card = `<div class="ins-card"><label class="s-lbl" for="evHeads">PEOPLE THIS COST IS FOR (INCLUDE YOURSELF)</label><input class="s-in" id="evHeads" type="number" inputmode="numeric" min="1" max="500" value="${n || ''}" placeholder="e.g. 4" onchange="APP.evSetHeads(this.value)">${n ? `<div class="ev-tagtot"><span>Per person</span><b>${R(Math.round(total / n))}</b></div>` : ''}</div>`;
+        if (el.firstElementChild) el.firstElementChild.insertAdjacentHTML('afterend', card); else el.innerHTML = card;
+        return r;
+      };
 
       APP.evPrint = function () {
         const ev = _evList().find(e => e.id === S.eventId);
