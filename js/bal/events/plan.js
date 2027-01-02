@@ -52,7 +52,7 @@
     function _planVsActual(ev) {
       const st = _planStats(ev);
       const linked = ((ev && ev.spends) || []).filter(t => t.planDay);
-      const staysPaid = linked.reduce((s, t) => s + (+t.amount || 0), 0);
+      const staysPaid = ((ev && ev.spends) || []).filter(t => t.planDay || (t.tags || []).some(g => /^(hotel-room|lodging|room|stay)$/i.test(g))).reduce((s, t) => s + (+t.amount || 0), 0);
       const fills = _evFuelFills(ev);
       const fuelActual = fills.reduce((s, f) => s + f.amount, 0);
       const named = _fuelByVehicle(fills).filter(g => g.vehicle);

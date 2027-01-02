@@ -41,8 +41,8 @@
                   reference icon paths either, it only precaches './')
   HOST:           GitHub Pages — git push = deployed
   SCHEMA_VERSION: 2
-  SW_CACHE:       sn-v37
-  APP_VER (SW):   6.25 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
+  SW_CACHE:       sn-v39
+  APP_VER (SW):   6.29 — bump this AND sw.js's APP_VER together on every release, or stale-SW toast never fires (NEW-002)
   LS_KEY:         sn_v4
 
 ════════════════════════════════════════════════════════════════
@@ -670,6 +670,41 @@
                 deleting a spend makes the stay unpaid again. due = cost - advance - balance spend. A stay with same:true is counted
                 once on the first day. Import = paste Excel (tab) or CSV with a header row (_planParse). Plan vs actual: fuel estimate
                 = planned km / vehicle average km/l * avg rs/L (needs mileage history for that vehicle). Closed events: plan is read-only.
+  appcheck      v7.6: inline <script> at the end of index.html (after app-init) + a load-error log in <head>. Settings > App check lists the 8
+                feature files as loaded / not loaded (by testing the globals each defines), shows window.__ERRS and the cache name,
+                and 'Refresh app files' unregisters the SW and deletes caches (localStorage data is NOT touched). Keep it inline:
+                it must still work when another file fails to load. It also wraps window.modal/toast so the export message reads
+                '555 records + 2 events (36 spends) exported' (the old text counted only D.transactions; events were always in the file).
+  sw            v7.6: same-origin files are network-first with {cache:'no-cache'} and cached for offline; before, cache-first could serve an old
+                index.html or script indefinitely after a deploy. Verified: fresh file after change, offline reload from cache. The page
+                CSP blocks SW registration on plain localhost: test with bypass_csp.
+  fuel-partial  v7.6: _fuelMileage is redefined at the end of assist.js: part-fills with no odometer count inside the leg between two
+                full fills (placed by date, then entry time). Overall km/l is unchanged; per-leg numbers are right.
+  learn         v7.6: js/ui/events/learn.js. ev.learn {lessons[], checklist.groups[]}, D.checklistTemplates[]. Similar events = shared name
+                words (x3), vehicle (x2), tags (max 3), needs score >= 3. New-event form shows them (S._lnReuse / S._lnTpl applied
+                after the event is created). Home reminder (7 days before and during a trip) wraps window._eventsHomeLine.
+                ZIP backup does not carry D.checklistTemplates (JSON export does).
+  charts        v7.5: js/ui/events/charts.js (after assist.js) adds a Charts chip to _evTabBar and, when S.evTab==='charts', replaces
+                #evBody after r_event runs. Three SVG cards: donut (top 6 tags + '+ N more'), day columns (trip 'Day N' labels from
+                the plan; months when more than 14 days), running total vs budget with an at-your-pace projection (only while
+                today is inside the trip window, 2+ trip days elapsed, event open). Category colours are assigned once per event
+                by rank (fuel always amber) and shared by the donut and the columns. SVG text uses style=fill:var(--ink) because
+                var() does not work in presentation attributes. Legend tap -> Spends tab filtered to that tag (APP.chartTag).
+  assist        v7.4: js/ui/events/assist.js (loads after plan.js) wraps existing functions, rules only, nothing leaves the phone.
+                (1) plan<->spend matching: candidates() needs the spend to READ like a stay (looksLikeStay) and a place word in common
+                (fuzzy, lev<=1) with the stay name / route destination / address; linking sets planDay+planKind on the spend and, for an
+                advance, sets stay.advance to what was really paid. (2) parseFuel() wraps aiParseText: 'diesel 4300 at 98.80 odometer
+                192900' -> amount, litres, price, odometer, vehicle, full tank; aiShowConfirm then fills the fuel block. (3) trip mode:
+                activeEvent() = open event whose dates include today, shortest span wins; None chip switches it off for the day
+                (S.tripOff); 'repeat a recent one' chips come from the event's own spends. (4) Tidy tags (Settings): groups by
+                case/punctuation, then lev<=1 (<=2 only for 10+ letters); merge rewrites D.transactions, event spends and
+                sn_tag_registry, never touches an event's own tag. (5) story(ev): 3-6 auto-written lines, shown on the event screen
+                (SO FAR with 5+ spends, TRIP SUMMARY when closed) and inserted into the share text.
+  fuel-price    v7.3.1: price per litre is an editable box beside litres (Add Spend #addPrice, event Edit spend #evFp, History
+                panel #hfp_<id>). It only drives the litres box, so saves are unchanged (litres stored, price derived = amount / litres).
+                Whichever of price / litres was typed last is kept when the amount changes. The block at the END of js/ui/events/plan.js
+                wraps _renderFuelOpts, evSpendMenu, _fuelPanelHTML, _planView and redefines _planVsActual; fold it into the original
+                functions on the next cleanup. ev.fuelPrice / ev.fuelMileage override the Plan tab estimate (planFuelAssump).
   voice         v7.3: js/ui/common/voice.js shows ONE floating mic (.vmic) on whichever text input/textarea has focus. inputmode
                 decimal/numeric -> spoken number, tel -> spoken digits, autocapitalize none -> lowercase. Opt out: data-nomic.
                 #aiAddInput keeps its own mic; password/lock screens excluded; obeys AI Settings > Voice input. Newer Chromium
@@ -749,7 +784,8 @@
                 --nec, --com, --cft, --lux, --ok, --warn, --err) are deliberately
                 different hex per theme (deepened ~600-shade for contrast on light) —
                 don't unify these into the --ink-rgb system. First-paint theme is set by
-                an inline <script> in index.html <head> (reads sn_theme, sets the
+                an inline <script> in index.html <head>
+  <script>/* v7.6 load-error log for App check (Settings). Capture phase so missing/blocked files are caught too. */window.__ERRS=[];window.addEventListener("error",function(e){var t=e.target||{},f=(e.filename||t.src||t.href||"?").split("/").slice(-3).join("/");window.__ERRS.push(f+": "+(e.message||"file failed to load"));},true);</script> (reads sn_theme, sets the
                 attribute before styles.css applies) — APP.initTheme()/_applyTheme() in
                 app.js re-applies it after boot and owns the live 'system' listener.
                 v5.9: default fallback changed 'system' → 'light' in all 3 places it's
@@ -1020,7 +1056,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' cdnjs.cloudflare.com static.cloudflareinsights.com; worker-src blob: cdnjs.cloudflare.com; img-src 'self' data: blob:; connect-src 'self' cloudflareinsights.com; style-src 'self' 'unsafe-inline';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' cdnjs.cloudflare.com static.cloudflareinsights.com; worker-src 'self' blob: cdnjs.cloudflare.com; img-src 'self' data: blob:; connect-src 'self' cloudflareinsights.com; style-src 'self' 'unsafe-inline';">
   <!-- Cloudflare Web Analytics -->
   <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "19d63287362e44e0b204686c3066e7f7"}'></script>
   <!-- End Cloudflare Web Analytics -->
@@ -1824,7 +1860,56 @@
   <script src="js/app.js"></script>
   <script src="js/ui/events/events.js"></script>
   <script src="js/ui/events/plan.js"></script>
+  <script src="js/ui/events/fuel-price.js"></script>
+  <script src="js/ui/events/assist.js"></script>
+  <script src="js/ui/events/charts.js"></script>
+  <script src="js/ui/events/learn.js"></script>
+  <script src="js/ui/events/ui-polish.js"></script>
+  <script src="js/ui/events/report.js"></script>
   <script src="js/core/app-init.js"></script>
+  <script src="js/core/sw-update.js"></script>
+  <script>
+  /* v7.6 App check + export wording. Lives in index.html so it still works when another file fails to load. */
+  (function () {
+    var MODS = [['js/bal/events/events.js', function () { return typeof _evList === 'function'; }], ['js/bal/events/plan.js', function () { return typeof _planDays === 'function'; }],
+      ['js/ui/events/events.js', function () { return typeof _eventsHomeLine === 'function'; }], ['js/ui/events/plan.js', function () { return typeof APP !== 'undefined' && !!APP._planView; }],
+      ['js/ui/events/assist.js', function () { return !!window.ASSIST; }], ['js/ui/events/charts.js', function () { return !!window.EVCHARTS; }],
+      ['js/ui/events/learn.js', function () { return !!window.LEARN; }], ['js/ui/common/voice.js', function () { return !!window.VOICE; }]];
+    function status() { return MODS.map(function (m) { var ok = false; try { ok = !!m[1](); } catch (e) { } return { f: m[0], ok: ok }; }); }
+    APP.refreshFiles = async function () {
+      try { await fetch('./sw.js', { cache: 'no-store', signal: AbortSignal.timeout(6000) }).then(function (r) { if (!r.ok) throw 0; }); } catch (e) { toast('No proper internet. Keeping the saved app.'); return; }
+      try { var rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(function (r) { return r.unregister(); })); } catch (e) { }
+      try { var ks = await caches.keys(); await Promise.all(ks.map(function (k) { return caches.delete(k); })); } catch (e) { }
+      location.reload();
+    };
+    APP.appCheck = async function () {
+      var st = status(), bad = st.filter(function (x) { return !x.ok; }), cache = '';
+      try { cache = (await caches.keys()).join(', ') || 'none'; } catch (e) { cache = 'n/a'; }
+      var errs = (window.__ERRS || []).slice(0, 6);
+      var html = '<div style="font-size:13px;line-height:1.6">' + st.map(function (x) { return '<div>' + (x.ok ? '✅' : '❌') + ' ' + x.f + '</div>'; }).join('') +
+        '<div style="margin-top:10px;font-size:12px;color:var(--slate)">Files cached as: ' + cache + ' (the number goes up with each update)</div>' +
+        (errs.length ? '<div style="margin-top:8px;font-size:12px;color:var(--err)">Problems seen while loading:<br>' + errs.map(function (e) { return esc(e); }).join('<br>') + '</div>' : '') +
+        (bad.length ? '<div style="margin-top:8px;font-size:12px">❌ means that file is missing, in the wrong folder, or did not load. Check its name and folder in GitHub, then tap Refresh app files.</div>' : '<div style="margin-top:8px;font-size:12px">Everything loaded. If something still looks old, tap Refresh app files.</div>') + '</div>';
+      safeModal('App check', html, [{ l: 'Close', c: 'mb-nil', a: function () { APP.cm(); } }, { l: 'Refresh app files', c: 'mb-ok', a: function () { APP.refreshFiles(); } }]);
+    };
+    var rs0 = APP.r_settings;
+    APP.r_settings = function () {
+      var r = rs0.apply(this, arguments);
+      try {
+        var ref = document.querySelector('#setBody .act[onclick*="\'events\'"]'), st = status(), bad = st.filter(function (x) { return !x.ok; }).length;
+        if (ref && !document.getElementById('actAppCheck')) ref.insertAdjacentHTML('beforebegin', '<div class="act" id="actAppCheck" onclick="APP.appCheck()" style="cursor:pointer"><div class="act-ic">🔧</div><div class="act-inf"><div class="act-t">App check</div><div class="act-s">' + (bad ? bad + ' file' + (bad === 1 ? '' : 's') + ' not loaded. Tap to see which' : 'All ' + st.length + ' feature files loaded. Refresh app files here') + '</div></div><div class="act-ar">›</div></div>');
+      } catch (e) { }
+      return r;
+    };
+    // export messages counted only monthly records; events are in the file too, so say so
+    function evNote() { var ev = (typeof D !== 'undefined' && D && D.events) || []; if (!ev.length) return ''; var sp = ev.reduce(function (s, e) { return s + ((e.spends || []).length); }, 0); return ' + ' + ev.length + ' event' + (ev.length === 1 ? '' : 's') + ' (' + sp + ' spends)'; }
+    var m0 = window.modal;
+    if (typeof m0 === 'function') window.modal = function (t, b, btns) { try { if (typeof b === 'string' && b.indexOf('records exported') >= 0) b = b.replace(/(\d+) records exported/g, '$1 records' + evNote() + ' exported'); } catch (e) { } return m0.call(this, t, b, btns); };
+    var t0 = window.toast;
+    if (typeof t0 === 'function') window.toast = function (m, ms) { try { if (typeof m === 'string' && m.indexOf('records exported') >= 0) m = m.replace(/(\d+) records exported/, '$1 records' + evNote() + ' exported'); } catch (e) { } return t0.call(this, m, ms); };
+  })();
+  </script>
+
 
   <!-- sw.js registered from app.js; served as a real same-origin file (see NEW-001 in health report) -->
 </body>

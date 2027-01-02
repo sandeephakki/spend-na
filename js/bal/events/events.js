@@ -289,6 +289,9 @@
       else if (!multi && distance > 0 && st.litres > 0) { r.mileage = distance / st.litres; r.mileageSrc = 'approx: distance / litres'; }
       else { r.mileage = 0; r.mileageSrc = ''; }
       r.fuelPerKm = distance > 0 ? st.spent / distance : 0;
+      // full tank to full tank: the first fill replaces fuel burnt before the start, so leave it out
+      const an = fills.filter(f => f.odo && f.full);
+      if (!multi && an.length > 1) { const a = an[0].odo, z = an[an.length - 1].odo; if (z > a) r.fuelPerKm = fills.filter(f => f.odo > a && f.odo <= z).reduce((s, f) => s + f.amount, 0) / (z - a); }
       r.tripPerKm = distance > 0 ? _evTotal(ev) / distance : 0;
       return r;
     }

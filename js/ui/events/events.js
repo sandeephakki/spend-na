@@ -110,7 +110,7 @@
         if (S.evTagF && !tagKeys.includes(S.evTagF)) S.evTagF = null;
         const shown = S.evTagF ? spends.filter(t => (t.tags || []).some(g => String(g).toLowerCase() === S.evTagF)) : spends;
         const shownTot = shown.reduce((x, t) => x + (_evIsPersonalSpend(t) ? 0 : (t.amount || 0)), 0);
-        const tagBar = tagKeys.length ? `<div class="ev-chiprow" style="margin:0 0 6px"><div class="ev-chip${S.evTagF ? '' : ' on'}" data-tf="">All (${spends.length})</div>${tagKeys.map(k => `<div class="ev-chip${S.evTagF === k ? ' on' : ''}" data-tf="${esc(k)}">#${esc(tl[k])} (${tc[k]})</div>`).join('')}</div>` : '';
+        const tagBar = tagKeys.length ? `<div class="ev-chiprow ev-tags"><div class="ev-chip${S.evTagF ? '' : ' on'}" data-tf="">All (${spends.length})</div>${tagKeys.map(k => `<div class="ev-chip${S.evTagF === k ? ' on' : ''}" data-tf="${esc(k)}">#${esc(tl[k])} (${tc[k]})</div>`).join('')}</div>` : '';
         const list = shown.length ? shown.map(t =>
           `<div class="ev-row${_evIsPersonalSpend(t) ? ' ev-personal' : ''}" onclick="APP.evSpendMenu('${esc(ev.id)}','${esc(t.id)}')"><div class="ev-row-l"><div class="ev-row-t">${esc(t.merchant)}</div><div class="ev-row-s">${rowSub(t)}</div></div><div class="ev-row-a">${fmtF(t.amount)}</div>${closed ? '' : '<div class="ev-row-ed" aria-hidden="true">✎</div>'}</div>`
         ).join('') : `<div class="ev-sub" style="padding:8px 0">${S.evTagF ? 'No spends with this tag.' : 'No spends yet. Tap Add spend.'}</div>`;
@@ -154,7 +154,7 @@
           ${byDay}
           ${paidVia}
           ${!trip && !bd.byDay.length && bd.byMonth.length > 1 ? card('BY MONTH', _evBars(bd.byMonth, tot, k => k)) : ''}
-          <div class="ins-card" style="padding-top:14px;padding-bottom:6px"><div class="ins-card-title">${trip ? 'LEDGER' : 'ALL SPENDS'}${closed ? '' : ' · TAP TO EDIT'}</div>${tagBar}${S.evTagF ? `<div class="ev-sub" style="margin:2px 0 4px">#${esc(_evTagOf(ev))} + #${esc(tl[S.evTagF])}: ${fmtF(shownTot)}</div>` : ''}${list}</div>
+          <div class="ins-card" style="padding-top:14px;padding-bottom:6px"><div class="ins-card-title">${trip ? 'LEDGER' : 'ALL SPENDS'}${closed ? '' : ' · TAP TO EDIT'}</div>${tagBar}${S.evTagF ? `<div class="ev-tagtot"><span>#${esc(tl[S.evTagF])} total · ${shown.length} spend${shown.length === 1 ? '' : 's'}</span><b>${fmtF(shownTot)}</b></div>` : ''}${list}</div>
           ${closed ? '' : `<button class="ev-btn ev-btn-ghost ev-noprint" style="width:100%;margin:6px 0 0" onclick="APP.evClose('${esc(ev.id)}')">Close event</button>`}
           <button class="ev-btn ev-btn-danger ev-noprint" onclick="APP.evDelete('${esc(ev.id)}')">Delete event</button>`;
         el.querySelectorAll('[data-tf]').forEach(c => { c.onclick = () => APP.evTagFilter(c.dataset.tf); });
