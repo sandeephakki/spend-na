@@ -63,7 +63,7 @@
         let at = 0;
         const donut = cats.map(c => { const p = total ? by[c] / total * 100 : 0, s = `<circle r="60" cx="80" cy="80" fill="none" stroke="${colour(c)}" stroke-width="28" pathLength="100" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${-at}" transform="rotate(-90 80 80)"/>`; at += p; return s; }).join('');
         const range = keys.length ? keys[0] + (keys.length > 1 ? ' – ' + keys[keys.length - 1] : '') : '';
-        let h = `<header><div>${ev.type === 'trip' ? 'TRIP' : 'EVENT'} REPORT</div><h1>${esc(ev.name)}</h1><div>${range}${fx && fx.distance ? ' · ' + fx.distance.toLocaleString('en-IN') + ' km' : ''}</div></header>`;
+        let h = `<header><div>${ev.type === 'trip' ? 'TRIP' : 'EVENT'} EXPENSES REPORT</div><h1>${esc(ev.name)}</h1><div>${range}${fx && fx.distance ? ' · ' + fx.distance.toLocaleString('en-IN') + ' km' : ''}</div></header>`;
         h += kpi([['Total spent', R(total), S.length + ' spends'],
           +ev.budget > 0 && [total > ev.budget ? 'Over budget' : 'Budget left', R(Math.abs(ev.budget - total)), 'of ' + R(+ev.budget)],
           fx && fx.tripPerKm && ['Cost per km', '₹' + fx.tripPerKm.toFixed(2), 'all spends'],
@@ -90,7 +90,7 @@
           return `<div class="rd"><table class="g"><tr><th>${k}</th><th class="n">${R(sum(list))}</th></tr>${list.map(t => `<tr><td><i style="background:${colour(cat(t))}"></i>${esc(t.merchant || cat(t))}${t.source === 'cash' ? ' <small>cash</small>' : ''}</td><td class="n">${R(+t.amount || 0)}</td></tr>`).join('')}</table>${art(ev, (plan ? plan.route + ' ' : '') + list.map(t => t.merchant).join(' '))}</div>`;
         }).join('') + '</section>';
         const slug = s => String(s).trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
-        const file = `Spendna_${ev.type === 'trip' ? 'Trip' : 'Event'}-Report_${slug(ev.name)}_${slug(keys[0] || '')}${keys.length > 1 ? '_to_' + slug(keys[keys.length - 1]) : ''}`;
+        const file = `Spendna_${ev.type === 'trip' ? 'Trip' : 'Event'}-Expenses_${slug(ev.name)}_${slug(keys[0] || '')}${keys.length > 1 ? '_to_' + slug(keys[keys.length - 1]) : ''}`;
         return { html: h, file: file.replace(/_+$/, '') };
       }
 

@@ -58,7 +58,7 @@
         const cover = (ev.people || []).length > 1 ? ev.people.map(p => `<div><label class="s-lbl">${esc(p.name)} pays for (people)</label><input class="s-in" data-cover="${esc(p.id)}" type="number" min="1" value="${(ev.covers || {})[p.id] || 1}"></div>`).join('') : '';
         el.insertAdjacentHTML('beforeend', `<div id="plnBox">
           <div class="ins-card"><div class="ins-card-title">COST ESTIMATE</div>${e.items.filter(i => i[1]).map(i => `<div class="ev-kv"><span>${i[0]}</span><b>${R(i[1])}</b></div>`).join('')}<div class="ev-tagtot"><span>Trip estimate${n ? ' · ' + R(e.total / n) + ' per person' : ''}</span><b>${R(e.total)}</b></div>${payers(ev, e.total)}
-            <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.planPdf(true)">Plan report</button><button class="ev-btn ev-btn-ghost" onclick="APP.planPdf(false)">Itinerary only</button></div></div>
+            <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.planPdf(true)">Trip Plan report</button><button class="ev-btn ev-btn-ghost" onclick="APP.planPdf(false)">Trip Plan without costs</button></div></div>
           <div class="ins-card"><div class="ins-card-title">VEHICLE, DRIVER AND PAYERS</div><div class="pl-grid">${V.map(inp).join('')}${cover}</div><button class="ev-btn ev-btn-ghost" onclick="APP.evSaveVehicle()">Save details</button></div>
           ${book ? `<div class="ins-card"><div class="ins-card-title">BOOKINGS</div>${book}</div>` : ''}</div>`);
         return r;
@@ -85,7 +85,7 @@
           return `<div class="rd">${table(['Day ' + (i + 1) + ' · ' + nice(d.date), esc(d.route || '')], [[`${d.km ? d.km + ' km<br>' : ''}${esc(d.start || '')}${d.halt ? ' – ' + esc(d.halt) : ''}`, stay], ...(d.notes ? [['Plan', esc(d.notes)]] : [])])}</div>`;
         }).join('');
         if (lessons.length) h += `<h2>Remember from past trips</h2>${table(null, [...new Set(lessons)].map(t => ['☐', esc(t)]))}`;
-        window._rptPrint(h, `Spendna_Trip-${full ? 'Plan' : 'Itinerary'}_${ev.name.trim().replace(/[^\p{L}\p{N}]+/gu, '-')}_${list[0].date}`);
+        window._rptPrint(h, `Spendna_Trip-Plan${full ? '' : '-No-Costs'}_${ev.name.trim().replace(/[^\p{L}\p{N}]+/gu, '-')}_${list[0].date}`);
       };
 
       // second report: how it went against the plan, and what to do next time

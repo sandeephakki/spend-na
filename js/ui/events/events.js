@@ -144,7 +144,7 @@
           </div>
           ${closed ? `<div class="ins-sharp"><div class="ins-sharp-label">◈ CLOSED</div><div class="ins-sharp-text">Closed ${esc(_evFmtISO(String(ev.closedAt || '').slice(0, 10)))}. It sits in History as an event record.</div></div><button class="ev-btn" style="width:100%" onclick="APP.evReopen('${esc(ev.id)}')">Reopen event</button>` : `<button class="ev-btn" style="width:100%" onclick="APP.evAddSpend('${esc(ev.id)}')">+ Add spend</button>
           <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.evPickRegular('${esc(ev.id)}')">From monthly spends</button><button class="ev-btn ev-btn-ghost" onclick="APP.evPeople('${esc(ev.id)}')">${trip ? 'People (' + ev.people.length + ')' : 'Split with others'}</button></div>`}
-          <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.evShare('${esc(ev.id)}')">Share report</button><button class="ev-btn ev-btn-ghost" onclick="APP.evPrint()">Print / PDF</button></div>
+          <div class="ev-actions"><button class="ev-btn ev-btn-ghost" onclick="APP.evShare('${esc(ev.id)}')">Share report</button><button class="ev-btn ev-btn-ghost" onclick="APP.evPrint()">${ev.type === 'trip' ? 'Trip' : 'Event'} Expenses report</button></div>
           ${candHtml}
           ${trip && !closed && tot === 0 && persN > 0 ? `<div class="ev-note"><div>All spends here are marked Personal, so nothing is being split. If you are paying for everything yourself, turn the split off.</div><button class="ev-btn ev-btn-sm" onclick="APP.evTrackAlone('${esc(ev.id)}')">Track alone</button></div>` : ''}
           ${tripHtml}
