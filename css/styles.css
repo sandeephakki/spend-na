@@ -5350,3 +5350,7 @@
   .rd { display: flex; gap: 16px; align-items: center; margin-bottom: 9px; break-inside: avoid; }
   .rd figure { width: 130px; flex: none; margin: 0; text-align: center; font-size: 10px; font-weight: 700; color: #475569; } .rd svg { width: 100%; }
 }
+.pl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.pl-grid > div { min-width: 0; } .pl-grid .s-in { width: 100%; margin: 0; }
+.pl-bk { border: 3px double var(--tbl-line); background: var(--tbl-a); padding: 10px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.pl-bk small { display: block; margin: 3px 0 8px; } .pl-bk > div { display: flex; gap: 6px; } .pl-bk .ev-btn { text-align: center; text-decoration: none; }

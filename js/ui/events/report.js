@@ -72,6 +72,7 @@
         if (n) h += `<h2>Per person</h2><table class="g"><tr><th>Total cost</th><th>People</th><th>Cost per person</th></tr><tr><td>${R(total)}</td><td>${n}</td><td><b>${R(Math.round(total / n))}</b></td></tr></table>`;
         h += `<h2>Where the money went</h2><div class="rf"><svg viewBox="0 0 160 160">${donut}</svg><table>${cats.map(c => `<tr><td><i style="background:${colour(c)}"></i>${esc(c)}</td><td class="n">${R(by[c])}</td><td class="n">${total ? Math.round(by[c] / total * 100) : 0}%</td></tr>`).join('')}</table></div>`;
         h += '<h2>Day by day</h2>' + keys.map(k => row(k, R(sum(days[k])), sum(days[k]) / top * 100, cats.map(c => { const v = sum(days[k].filter(t => cat(t) === c)); return v ? `<i style="width:${v / sum(days[k]) * 100}%;background:${colour(c)}"></i>` : ''; }).join(''))).join('');
+        if (window._rptCompare) h += window._rptCompare(ev);
         h += stays(ev, S);
         if (fx) {
           let prev = null;
@@ -94,7 +95,7 @@
       }
 
       // people the cost is for (you, family, friends): typed on the event screen, else the split members
-      const heads = ev => +ev.travellers || ((ev.people || []).length > 1 ? ev.people.length : 0);
+      const heads = ev => (ev.people || []).length > 1 ? ev.people.reduce((s, p) => s + ((ev.covers || {})[p.id] || 1), 0) : +ev.travellers || 0;
       APP.evSetHeads = function (v) {
         const ev = _evList().find(e => e.id === S.eventId); if (!ev) return;
         const n = Math.min(500, Math.max(0, parseInt(v, 10) || 0));
@@ -112,16 +113,19 @@
         return r;
       };
 
-      APP.evPrint = function () {
-        const ev = _evList().find(e => e.id === S.eventId);
-        if (!ev) { toast('Open an event first'); return; }
-        const r = build(ev), title = document.title;
+      window._rptPrint = function (html, file) {
+        const title = document.title;
         let el = document.getElementById('rpt');
         if (!el) { el = document.createElement('div'); el.id = 'rpt'; document.body.appendChild(el); }
-        el.innerHTML = r.html; document.title = r.file; document.body.classList.add('rp');
+        el.innerHTML = html; document.title = file; document.body.classList.add('rp');
         // cleared on the next touch, not on a timer: phones build the preview after print() returns
         const done = () => { document.title = title; document.body.classList.remove('rp'); el.innerHTML = ''; };
         setTimeout(() => document.addEventListener('pointerdown', done, { once: true }), 500);
         try { window.print(); } catch (e) { toast('Print not available'); }
+      };
+      APP.evPrint = function () {
+        const ev = _evList().find(e => e.id === S.eventId);
+        if (!ev) { toast('Open an event first'); return; }
+        const r = build(ev); window._rptPrint(r.html, r.file);
       };
     })();
